@@ -1,0 +1,51 @@
+---
+name: agentguard
+description: Use when a repository contains .agentguard/, when asked to install or activate the AgentGuard CLI (agentguard), or when a task needs file ownership, module responsibility, or the delivery gate before finishing.
+---
+
+# AgentGuard
+
+四层治理图（业务编排 → 业务 → 模块 → 代码）的 CLI。谁负责这个文件、这个模块干什么、交付前跑什么，都写在仓库的 `.agentguard/` 里。按需读取，不扫描源码或 AST。
+
+## 激活
+
+在仓库根目录看 `.agentguard/` 是否存在：
+
+- **存在**：优先用 PATH 里的 `agentguard`。没有二进制、但本仓库含 `cmd/agentguard/` 时执行 `go build -o ~/bin/agentguard ./cmd/agentguard`；临时使用也可以 `go run ./cmd/agentguard <命令>`。
+- **不存在**：该仓库未接入治理图，按常规方式工作，不要在任务中途新建图。
+
+所有命令都在仓库根目录执行：定义和索引都相对当前目录。
+
+## 固定顺序
+
+1. `agentguard locate <仓库相对路径>` → `code`、`module`、`business`。**先定位，再打开源码。**
+2. `agentguard show <节点ID>` → 一次只读一个节点，按 `refs` 下钻到下一层。不要 `cat .agentguard/nodes/`，不要整读 `paths.json`。
+3. `agentguard events` → 事件对应哪张编排；再 `show <编排ID>` 看步骤和通过/失败边。
+4. 收尾前跑 `agentguard trigger <事件>`：`0` 通过，`1` 阻断，`2` 用法或配置/执行错误。失败时读 stderr 里那一步的命令输出，不要回头加载整张图。
+5. 需要画图时才 `agentguard graph <事件>`。
+
+源码只打开要改的那个文件；归属和职责由 `locate` / `show` 回答。`trigger` 会执行仓库声明的命令且不经 shell，只对可信仓库运行。
+
+## 维护
+
+- 模块职责变化：更新对应模块节点的 `summary`。
+- 路径或引用变化：`agentguard index > .agentguard/paths.json.tmp && mv .agentguard/paths.json.tmp .agentguard/paths.json`，再跑 `agentguard check`。
+- 编排变化：`agentguard graph <事件> > .agentguard/<事件>.mmd.tmp && mv .agentguard/<事件>.mmd.tmp .agentguard/<事件>.mmd`。
+- `paths.json` 和 `*.mmd` 是派生物，不手改；`check` 会拦缺失、断链、归属冲突和过期索引。
+
+## 退出码
+
+| 码 | 含义 |
+|---|---|
+| 0 | 成功；触发流程到达通过终态 |
+| 1 | 路径未命中；触发流程阻断 |
+| 2 | 用法错误、图定义非法、索引过期或命令执行失败 |
+
+## 常见错误
+
+| 错误 | 后果 |
+|---|---|
+| 先读源码再定位 | 上下文膨胀，绕过治理图 |
+| 批量 cat 节点定义 | 违背按需读取，一次吞下整张图 |
+| 跳过 trigger 就交付 | 变更未经门禁 |
+| 手改 paths.json 或快照 | 下次 check 直接失败 |

@@ -40,5 +40,12 @@
     "business": [
       "business.validate-graph"
     ]
+  },
+  "skills/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
   }
 }

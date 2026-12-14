@@ -15,6 +15,20 @@ go run ./cmd/agentguard graph delivery.verify
 
 `locate` 只读路径索引：精确文件优先，其次是最深的目录前缀；新文件也能定位。返回代码、模块和引用该模块的业务 ID。`show` 每次只读一个节点，按需用返回的引用继续下钻；`graph` 只导出指定事件对应的编排，不展开业务、模块或源码。未命中不会回退到全图扫描。
 
+## 外部 Agent 接入
+
+[skills/agentguard](skills/agentguard/SKILL.md) 是给外部 Agent 的技能：检测 `.agentguard/`、按 `locate → show → trigger` 的顺序工作、维护派生物。把它链进运行时的技能目录即可随会话激活：
+
+```sh
+ln -s "$PWD/skills/agentguard" ~/.dsh/skills/agentguard   # 按实际运行时替换目录
+```
+
+下游仓库接入时，先在本仓库构建二进制并放进 PATH，再从目标仓库根目录运行：
+
+```sh
+go build -o ~/bin/agentguard ./cmd/agentguard
+```
+
 ## 定义与维护
 
 图随项目存放在 `.agentguard/`，与代码一起纳入版本控制，不依赖外部服务或会话。JSON 是唯一可编辑的图定义；[交付编排图](.agentguard/delivery.verify.mmd)是从同一份定义生成的快照，不手改。
