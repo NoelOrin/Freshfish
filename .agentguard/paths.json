@@ -27,13 +27,6 @@
       "business.validate-cli"
     ]
   },
-  "docs/": {
-    "code": "code.cli",
-    "module": "module.cli",
-    "business": [
-      "business.validate-cli"
-    ]
-  },
   "go.mod": {
     "code": "code.cli",
     "module": "module.cli",

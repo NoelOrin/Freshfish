@@ -5,8 +5,7 @@
     "cmd/agentguard/",
     "README.md",
     "AGENTS.md",
-    "go.mod",
-    "docs/"
+    "go.mod"
   ],
   "command": [
     "go",
