@@ -1,0 +1,20 @@
+{
+  "kind": "workflow",
+  "summary": "交付前验证治理映射与 CLI 行为；验证通过才允许继续。",
+  "trigger": "改动 .agentguard/、internal/graph/、cmd/agentguard/ 或治理文档之后，交付前跑 trigger delivery.verify；CI 与 Git hook 走同一入口。",
+  "gate": "passed 表示图定义、索引与回归全部成立才可交付；blocked 表示某一步失败，读该步 stderr 修复后重跑，不绕过门禁、不代发。",
+  "body": "编排只解析实际走到的业务分支，未走到的步骤不会加载，因此缺失节点只在被走到时才暴露。",
+  "start": "validate",
+  "steps": {
+    "validate": {
+      "business": "business.validate-graph",
+      "pass": "test",
+      "fail": "blocked"
+    },
+    "test": {
+      "business": "business.validate-cli",
+      "pass": "passed",
+      "fail": "blocked"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "kind": "code",
+  "summary": "图定义、索引与图引擎的实现及测试。",
+  "entry": "graph.go 是节点模型、校验与索引，workflow.go 是编排执行与 Mermaid 生成；测试是同目录的 _test.go。",
+  "verify": "agentguard check 校验图定义与索引；失败即说明声明与索引不一致，或图存在断链与归属冲突。",
+  "body": "节点文件上限 16384 字节；改路径后用 agentguard index 重建索引再提交。",
+  "tools": [
+    "go test ./internal/graph/",
+    "go vet ./...",
+    "go run ./cmd/agentguard check"
+  ],
+  "paths": [
+    ".agentguard/",
+    "internal/graph/"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/agentguard",
+    "check"
+  ]
+}

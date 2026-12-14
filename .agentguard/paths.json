@@ -1,0 +1,51 @@
+{
+  ".agentguard/": {
+    "code": "code.graph",
+    "module": "module.graph",
+    "business": [
+      "business.validate-graph"
+    ]
+  },
+  "AGENTS.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "README.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "cmd/agentguard/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "go.mod": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "internal/graph/": {
+    "code": "code.graph",
+    "module": "module.graph",
+    "business": [
+      "business.validate-graph"
+    ]
+  },
+  "skills/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  }
+}
