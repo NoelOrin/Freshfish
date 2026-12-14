@@ -201,6 +201,7 @@ func (s Store) Build() (Index, error) {
 		}
 	}
 	output := Index{}
+	claimed := map[string]string{}
 	for _, id := range ids {
 		n := nodes[id]
 		if n.Kind != "code" {
@@ -216,9 +217,11 @@ func (s Store) Build() (Index, error) {
 			return nil, fmt.Errorf("%s: too many business references", mod)
 		}
 		for _, p := range n.Paths {
-			if old, ok := output[p]; ok {
-				return nil, fmt.Errorf("path %q claimed by %s and %s", p, old.Code, id)
+			key := strings.TrimSuffix(p, "/")
+			if old, ok := claimed[key]; ok {
+				return nil, fmt.Errorf("path %q claimed by %s and %s", key, old, id)
 			}
+			claimed[key] = id
 			output[p] = Match{id, mod, bs}
 		}
 	}

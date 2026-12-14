@@ -69,3 +69,75 @@ func TestLocatePrefersExactThenDeepestDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildRejectsDuplicatePath(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json":   {Data: []byte(`{"kind":"workflow","summary":"verify","start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}}`)},
+		"nodes/verify.json": {Data: []byte(`{"kind":"business","summary":"verify the project","refs":["mod"]}`)},
+		"nodes/mod.json":    {Data: []byte(`{"kind":"module","summary":"runs tests","refs":["code"]}`)},
+		"nodes/code.json":   {Data: []byte(`{"kind":"code","summary":"test entry","paths":["src/lib"],"command":["go","test"]}`)},
+		"nodes/mod2.json":   {Data: []byte(`{"kind":"module","summary":"runs lint","refs":["code2"]}`)},
+		"nodes/code2.json":  {Data: []byte(`{"kind":"code","summary":"lint entry","paths":["src/lib/"],"command":["go","vet"]}`)},
+	}}
+	_, err := s.Build()
+	if err == nil || !strings.Contains(err.Error(), `"src/lib"`) || !strings.Contains(err.Error(), "claimed by") {
+		t.Fatalf("expected duplicate path error, got %v", err)
+	}
+}
+
+func TestBuildRejectsSharedCode(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json":   {Data: []byte(`{"kind":"workflow","summary":"verify","start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}}`)},
+		"nodes/verify.json": {Data: []byte(`{"kind":"business","summary":"verify the project","refs":["mod"]}`)},
+		"nodes/mod.json":    {Data: []byte(`{"kind":"module","summary":"runs tests","refs":["code"]}`)},
+		"nodes/mod2.json":   {Data: []byte(`{"kind":"module","summary":"runs lint","refs":["code"]}`)},
+		"nodes/code.json":   {Data: []byte(`{"kind":"code","summary":"test entry","paths":["src/"],"command":["go","test"]}`)},
+	}}
+	_, err := s.Build()
+	if err == nil || !strings.Contains(err.Error(), "already owned") {
+		t.Fatalf("expected shared code error, got %v", err)
+	}
+}
+
+func TestIndexWithoutNodeDefinitions(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"paths.json": {Data: []byte(`{"src/":{"code":"code","module":"mod","business":["verify"]},"src/main.go":{"code":"entry","module":"mod","business":["verify"]}}`)},
+	}}
+	idx, err := s.Index()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"src/main.go": "entry", "src/new.go": "code"} {
+		if m, ok := idx.Locate(path); !ok || m.Code != want {
+			t.Errorf("%s: %v, %v", path, m, ok)
+		}
+	}
+	if _, err := s.Build(); err == nil || !strings.Contains(err.Error(), "nodes") {
+		t.Fatalf("expected missing node definitions error, got %v", err)
+	}
+}
+
+func TestMermaidIsDeterministic(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":     {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json": {Data: []byte(`{"kind":"workflow","summary":"verify","start":"first","steps":{"first":{"business":"verify","pass":"passed","fail":"recover"},"recover":{"business":"retry","pass":"passed","fail":"blocked"}}}`)},
+	}}
+	first, err := s.Mermaid("verify")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.Mermaid("verify")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Fatalf("nondeterministic mermaid:\n%s\n---\n%s", first, second)
+	}
+	for _, want := range []string{`first: verify`, `recover: retry`, "-->|pass| passed", "-->|fail| step1", "-->|fail| blocked"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("mermaid missing %q:\n%s", want, first)
+		}
+	}
+}
