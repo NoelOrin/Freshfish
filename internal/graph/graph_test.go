@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -174,6 +175,35 @@ func codeNode() Node {
 	return Node{Kind: "code", Summary: "entry", Entry: "start here", Verify: "passes", Paths: []string{"src/"}, Command: []string{"true"}}
 }
 
+func TestValidateTools(t *testing.T) {
+	n := codeNode()
+	n.Tools = []string{"go test ./...", "golangci-lint run"}
+	if err := n.validate(); err != nil {
+		t.Fatalf("code tools: %v", err)
+	}
+	for _, tc := range []struct {
+		name   string
+		base   Node
+		mutate func(*Node)
+		want   string
+	}{
+		{"workflow", workflowNode(), func(n *Node) { n.Tools = []string{"x"} }, "tools"},
+		{"business", businessNode(), func(n *Node) { n.Tools = []string{"x"} }, "tools"},
+		{"module", moduleNode(), func(n *Node) { n.Tools = []string{"x"} }, "tools"},
+		{"empty", codeNode(), func(n *Node) { n.Tools = []string{" "} }, "tool"},
+		{"count", codeNode(), func(n *Node) { n.Tools = make([]string, maxItems+1) }, "too many tools"},
+		{"length", codeNode(), func(n *Node) { n.Tools = []string{strings.Repeat("x", maxTool+1)} }, "exceeds"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := tc.base
+			tc.mutate(&x)
+			if err := x.validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %s error, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 func TestValidateAcceptsLayerKnowledge(t *testing.T) {
 	for _, n := range []Node{workflowNode(), businessNode(), moduleNode(), codeNode()} {
 		if err := n.validate(); err != nil {
@@ -230,5 +260,43 @@ func TestValidateCapsKnowledge(t *testing.T) {
 	n.Duty = strings.Repeat("d", 513)
 	if err := n.validate(); err == nil || !strings.Contains(err.Error(), "duty") {
 		t.Fatalf("want duty error, got %v", err)
+	}
+}
+
+// 字段注册守卫：Node 的每个知识字段必须且只能被 layers 声明一次，
+// json tag 名就是 layers 里的名字。任一边漂移都会让知识校验静默失效。
+func TestKnowledgeFieldsMatchLayers(t *testing.T) {
+	infra := map[string]bool{"kind": true, "summary": true, "body": true, "start": true}
+	typ := reflect.TypeOf(Node{})
+	fields := map[string]bool{}
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		if f.Type.Kind() != reflect.String {
+			continue
+		}
+		name := strings.Split(f.Tag.Get("json"), ",")[0]
+		if infra[name] {
+			continue
+		}
+		if fields[name] {
+			t.Errorf("duplicate json field %q in Node", name)
+		}
+		fields[name] = true
+	}
+	declared := map[string]string{}
+	for _, l := range layers {
+		for _, f := range l.fields {
+			if prior, ok := declared[f]; ok {
+				t.Errorf("%q declared by both %s and %s", f, prior, l.kind)
+			}
+			declared[f] = l.kind
+			if !fields[f] {
+				t.Errorf("%q declared by %s but absent from Node", f, l.kind)
+			}
+			delete(fields, f)
+		}
+	}
+	for f := range fields {
+		t.Errorf("Node field %q is not registered in layers", f)
 	}
 }

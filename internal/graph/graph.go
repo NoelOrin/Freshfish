@@ -17,6 +17,7 @@ const (
 	maxSummary   = 512
 	maxKnowledge = 512
 	maxBody      = 4096
+	maxTool      = 128
 )
 
 type Store struct{ FS fs.FS }
@@ -32,6 +33,7 @@ type Node struct {
 	Entry    string          `json:"entry,omitempty"`
 	Verify   string          `json:"verify,omitempty"`
 	Body     string          `json:"body,omitempty"`
+	Tools    []string        `json:"tools,omitempty"`
 	Refs     []string        `json:"refs,omitempty"`
 	Paths    []string        `json:"paths,omitempty"`
 	Command  []string        `json:"command,omitempty"`
@@ -130,6 +132,9 @@ func (n Node) validate() error {
 			return errors.New("invalid reference " + ref)
 		}
 	}
+	if len(n.Tools) != 0 && n.Kind != "code" {
+		return errors.New("tools belong to code nodes")
+	}
 	switch n.Kind {
 	case "workflow":
 		if len(n.Refs)+len(n.Paths)+len(n.Command) != 0 {
@@ -149,6 +154,17 @@ func (n Node) validate() error {
 		for _, p := range n.Paths {
 			if !RepoPath(strings.TrimSuffix(p, "/")) {
 				return errors.New("invalid path " + p)
+			}
+		}
+		if len(n.Tools) > maxItems {
+			return fmt.Errorf("too many tools (max %d)", maxItems)
+		}
+		for _, tool := range n.Tools {
+			if strings.TrimSpace(tool) == "" {
+				return errors.New("add nonempty tool")
+			}
+			if len(tool) > maxTool {
+				return fmt.Errorf("tool exceeds %d bytes", maxTool)
 			}
 		}
 	default:

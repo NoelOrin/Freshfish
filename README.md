@@ -58,9 +58,15 @@ go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.
 | `workflow` | `start` `steps` | `trigger` 何时该跑 · `gate` 通过与阻断的含义 |
 | `business` | `refs` | `goal` 达成什么 · `accept` 怎样算做到 |
 | `module` | `refs` | `duty` 负责什么 · `boundary` 不负责什么、改动禁区 |
-| `code` | `paths` `command` | `entry` 从哪读起 · `verify` 该 command 在判定什么 |
+| `code` | `paths` `command` `tools` | `entry` 从哪读起 · `verify` 该 command 在判定什么 |
 
 `summary` 是压成一行的结论，供 `locate`、`graph`、`trigger` 展示；知识字段是展开的判据，两者不重复同一件事。`body` 可选，放长尾知识，4096 字节内。以 `/` 结尾的路径表示目录。
+
+## 验证与工具提示
+
+验证分两处表达：`command` 是门禁实际执行的命令，`verify` 说明它判定什么。`tools` 只提示该范围还能用哪些外部验证工具——写通用命令行，不绑定具体执行者。治理图不做测试实现，只判定结果并给出工具线索，真正的验证由外部工具完成。
+
+`tools` 仅 `code` 节点可声明，最多 32 项，每项非空且不超过 128 字节；其他层声明会被拒绝。
 
 ## 触发交付验证
 
