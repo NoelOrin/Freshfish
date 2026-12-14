@@ -26,6 +26,14 @@ func Load(root, target string) ([]Document, error) {
 		return nil, err
 	}
 	defer repo.Close()
+	// A new file may not exist yet, but its existing ancestors must stay in the repo.
+	for path := target; ; path = filepath.Dir(path) {
+		if _, err := repo.Stat(path); err == nil {
+			break
+		} else if !errors.Is(err, fs.ErrNotExist) || path == "." {
+			return nil, fmt.Errorf("invalid route target %q: %w", target, err)
+		}
+	}
 	index, err := fs.ReadFile(repo.FS(), "AGENTS.md")
 	if err != nil {
 		return nil, err

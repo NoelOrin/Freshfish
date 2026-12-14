@@ -76,3 +76,17 @@ func TestCheckInvalidPackage(t *testing.T) {
 		t.Fatal("accepted invalid package")
 	}
 }
+
+func TestCheckRejectsBrokenDependency(t *testing.T) {
+	dir := fixture(t, map[string]string{"a.go": "package sample\nimport _ \"example.test/guard/dep\"\n"})
+	dep := filepath.Join(dir, "dep")
+	if err := os.Mkdir(dep, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dep, "bad.go"), []byte("package dep\nvar X = undefined\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Check(dir, "."); err == nil {
+		t.Fatal("accepted a selected package with a broken dependency")
+	}
+}

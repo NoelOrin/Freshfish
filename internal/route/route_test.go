@@ -63,3 +63,23 @@ func TestLoadInvalid(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadRejectsTargetOutsideRoot(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "repo")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, root, map[string]string{
+		"AGENTS.md":  header + "| app | LESSONS.md | STYLE.md | CONTRACT.md |\n",
+		"LESSONS.md": "lessons", "STYLE.md": "style", "CONTRACT.md": "contract",
+	})
+	if err := os.Symlink("..", filepath.Join(root, "app")); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"app", "app/not-created.go"} {
+		if got, err := Load(root, target); len(got) != 0 || err == nil || errors.Is(err, ErrNoMatch) {
+			t.Fatalf("Load(%q) = %#v, %v; want invalid target", target, got, err)
+		}
+	}
+}

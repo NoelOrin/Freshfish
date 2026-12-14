@@ -20,7 +20,7 @@ go build -o ./bin/agentguard ./cmd/agentguard
 | internal/orders | docs/LESSONS.md | docs/GO.md | docs/ORDERS.md |
 ```
 
-使用纯文本仓库相对路径（不加 Markdown 链接或反引号），按目录路径段匹配最具体的一行，目标文件可以尚未创建。只读取该行的三份 Markdown；不匹配不回退到全仓加载。检查所选文档不可读时，不输出部分上下文。
+`## Context routes` 是保留标题，全文只出现一行（包括代码示例）。表格使用纯文本仓库相对路径（不加 Markdown 链接或反引号）。按目录路径段匹配最具体的一行，目标文件可以尚未创建。只读取该行的三份 Markdown；不匹配不回退到全仓加载。所选文档不可读时，不输出部分上下文。
 
 ## 接入 Go 测试与 CI
 

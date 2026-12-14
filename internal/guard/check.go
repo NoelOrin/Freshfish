@@ -21,7 +21,7 @@ func Check(dir string, patterns ...string) ([]Diagnostic, error) {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
-	cfg := &packages.Config{Dir: dir, Mode: packages.LoadSyntax, Tests: true}
+	cfg := &packages.Config{Dir: dir, Mode: packages.LoadAllSyntax, Tests: true}
 	seen := map[Diagnostic]bool{}
 	var out []Diagnostic
 	for _, pattern := range patterns {
@@ -32,10 +32,20 @@ func Check(dir string, patterns ...string) ([]Diagnostic, error) {
 		if len(pkgs) == 0 {
 			return nil, fmt.Errorf("no Go packages match %q", pattern)
 		}
-		for _, pkg := range pkgs {
-			if len(pkg.Errors) > 0 {
-				return nil, fmt.Errorf("load %s: %w", pkg.ID, pkg.Errors[0])
+		var loadErr error
+		packages.Visit(pkgs, func(pkg *packages.Package) bool {
+			if loadErr != nil {
+				return false
 			}
+			if len(pkg.Errors) > 0 {
+				loadErr = fmt.Errorf("load %s: %w", pkg.ID, pkg.Errors[0])
+			}
+			return loadErr == nil
+		}, nil)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		for _, pkg := range pkgs {
 			for _, f := range pkg.Syntax {
 				for _, decl := range f.Decls {
 					vars, ok := decl.(*ast.GenDecl)
