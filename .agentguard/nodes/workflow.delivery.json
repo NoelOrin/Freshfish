@@ -1,0 +1,17 @@
+{
+  "kind": "workflow",
+  "summary": "交付前验证治理映射与 CLI 行为；验证通过才允许继续。",
+  "start": "validate",
+  "steps": {
+    "validate": {
+      "business": "business.validate-graph",
+      "pass": "test",
+      "fail": "blocked"
+    },
+    "test": {
+      "business": "business.validate-cli",
+      "pass": "passed",
+      "fail": "blocked"
+    }
+  }
+}

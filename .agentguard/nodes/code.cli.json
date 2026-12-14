@@ -1,0 +1,17 @@
+{
+  "kind": "code",
+  "summary": "命令入口与仓库端到端测试。",
+  "paths": [
+    "cmd/agentguard/",
+    "README.md",
+    "AGENTS.md",
+    "go.mod",
+    "docs/"
+  ],
+  "command": [
+    "go",
+    "test",
+    "-count=1",
+    "./..."
+  ]
+}

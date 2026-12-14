@@ -1,0 +1,7 @@
+{
+  "kind": "business",
+  "summary": "确认 Agent 查询和触发命令可用，回归失败时阻断交付。",
+  "refs": [
+    "module.cli"
+  ]
+}

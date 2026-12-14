@@ -1,0 +1,14 @@
+{
+  "kind": "code",
+  "summary": "图定义、索引与图引擎的实现及测试。",
+  "paths": [
+    ".agentguard/",
+    "internal/graph/"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/agentguard",
+    "check"
+  ]
+}

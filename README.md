@@ -1,35 +1,44 @@
 # AgentGuard
 
-独立 Go CLI：Agent 按任务路径加载上下文，测试和 CI 执行可机械判定的架构规则。不绑定 Agent 平台，需要 Go 1.24 或更高版本。
+AgentGuard 是一个独立 Go CLI（Go 1.24+）。它把仓库治理拆成四层：**业务编排 → 业务 → 模块 → 代码**。同一个编排定义既能触发执行，也能导出局部流图。不扫描源码或 AST。
+
+## 从路径或事件进入
+
+从仓库根目录运行：
 
 ```sh
-go build -o ./bin/agentguard ./cmd/agentguard
-./bin/agentguard route internal/route/route.go
-./bin/agentguard check ./...
+go run ./cmd/agentguard locate internal/graph/workflow.go
+go run ./cmd/agentguard show module.graph
+go run ./cmd/agentguard events
+go run ./cmd/agentguard graph delivery.verify
 ```
 
-## 接入 Agent
+`locate` 只读路径索引：精确文件优先，其次是最深的目录前缀；新文件也能定位。返回代码、模块和引用该模块的业务 ID。`show` 每次只读一个节点，按需用返回的引用继续下钻；`graph` 只导出指定事件对应的编排，不展开业务、模块或源码。未命中不会回退到全图扫描。
 
-让 Agent 启动时读仓库根 `AGENTS.md`，定位目标路径后，从根目录调用 `agentguard route <仓库相对路径>`。在 `AGENTS.md` 中维护一个路由表，例如：
+## 定义与维护
 
-```markdown
-## Context routes
+图随项目存放在 `.agentguard/`，与代码一起纳入版本控制，不依赖外部服务或会话。JSON 是唯一可编辑的图定义；[交付编排图](.agentguard/delivery.verify.mmd)是从同一份定义生成的快照，不手改。
 
-| Path | Lessons | Style | Contract |
-| --- | --- | --- | --- |
-| internal/orders | docs/LESSONS.md | docs/GO.md | docs/ORDERS.md |
+- `.agentguard/events.json`：事件 → 业务编排 ID。
+- `.agentguard/nodes/<id>.json`：每个节点一个文件。编排定义步骤和通过/失败分支，步骤引用业务；业务描述目标并引用模块；模块写明职责与边界并引用代码；代码声明覆盖的 `paths` 和执行用的 `command` 参数数组。以 `/` 结尾的路径表示目录。
+- `.agentguard/paths.json`：从节点声明生成的索引，不手改。改路径或引用后，从根目录重新生成：
+
+```sh
+go run ./cmd/agentguard index > .agentguard/paths.json.tmp && mv .agentguard/paths.json.tmp .agentguard/paths.json
 ```
 
-`## Context routes` 是保留标题，全文只出现一行（包括代码示例）。表格使用纯文本仓库相对路径（不加 Markdown 链接或反引号）。按目录路径段匹配最具体的一行，目标文件可以尚未创建。只读取该行的三份 Markdown；不匹配不回退到全仓加载。所选文档不可读时，不输出部分上下文。
+修改交付编排后，用下面的命令刷新快照；项目测试会检查快照是否缺失或过期：
 
-## 接入 Go 测试与 CI
+```sh
+go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.tmp && mv .agentguard/delivery.verify.mmd.tmp .agentguard/delivery.verify.mmd
+```
 
-CI 在仓库根执行 `agentguard check ./...` 即可。要让 `go test` 一并检查，在测试环境的 `PATH` 中放入用本仓库构建的 `agentguard`，把 [门禁测试](testdata/gate/architecture_test.go) 复制到目标模块的 `architecture/` 下，然后运行 `go test -count=1 ./...`，避免复用先前的架构检查结果。普通 `go build` 不运行守卫。
+改动模块的 Agent 自己更新模块节点的 `summary`，无需人工补填。`check` 是显式的全图校验：检查类型、断链、路径归属冲突、空说明和索引过期，不执行动作。
 
-`no-eager-regexp` 检查当前构建环境下选中的包及其测试源码，识别包级 `var` 初始化表达式中对标准库 `regexp.Compile` / `regexp.MustCompile` 的直接调用。支持别名和点导入；不追踪函数体、`init`、立即执行的闭包或间接调用。跨平台约束如有需要，应在各目标构建环境分别执行检查。
+## 触发交付验证
 
-退出码：`0` 成功，`1` 无路由或有规则违规，`2` 用法、配置或加载错误。诊断写到 stderr。
+```sh
+go run ./cmd/agentguard trigger delivery.verify
+```
 
-## 规则如何晋升
-
-交付时由 Agent 调用路由、由测试阻断违规，无需人工逐次确认。复盘时用可复现的失败或返工作为证据：先记入 `LESSONS`，再把能稳定判定的约束提为带正反例的测试或 AST 规则。规则晋升和对外发布仍由维护者决定；CLI 不写回约束、不代发。
+本仓库的交付编排先检查图定义与索引，再运行 Go 测试；触发器只解析实际执行到的业务分支。Git hook 或 CI 可以调用同一入口，本工具不自动安装 hook，也不代发。`trigger` 会执行仓库声明的命令，只对可信仓库运行；无需 shell。使用构建后的二进制时，退出码 `0` 表示成功、`1` 表示流程阻断或路径未命中、`2` 表示用法或配置/执行错误。

@@ -1,0 +1,7 @@
+{
+  "kind": "business",
+  "summary": "确认事件和四层引用完整，路径索引与声明一致。",
+  "refs": [
+    "module.graph"
+  ]
+}

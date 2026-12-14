@@ -1,0 +1,6 @@
+flowchart TD
+  event["delivery.verify"] --> step1
+  step0["test: business.validate-cli"] -->|pass| passed
+  step0 -->|fail| blocked
+  step1["validate: business.validate-graph"] -->|pass| step0
+  step1 -->|fail| blocked
