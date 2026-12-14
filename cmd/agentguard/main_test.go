@@ -16,6 +16,7 @@ func TestGraphRepository(t *testing.T) {
 	}{
 		{[]string{"locate", "cmd/agentguard/new.go"}, `"module":"module.cli"`},
 		{[]string{"show", "module.cli"}, `"kind":"module"`},
+		{[]string{"show", "module.cli"}, `"duty"`},
 		{[]string{"graph", "delivery.verify"}, "flowchart TD"},
 		{[]string{"check"}, ""},
 	} {
@@ -121,14 +122,14 @@ func newGraph(t *testing.T) {
 	root := t.TempDir()
 	for name, body := range map[string]string{
 		".agentguard/events.json":            `{"ok":"workflow.ok","no":"workflow.no"}`,
-		".agentguard/nodes/workflow.ok.json": `{"kind":"workflow","summary":"always passes","start":"run","steps":{"run":{"business":"business.ok","pass":"passed","fail":"blocked"}}}`,
-		".agentguard/nodes/business.ok.json": `{"kind":"business","summary":"passing business","refs":["module.ok"]}`,
-		".agentguard/nodes/module.ok.json":   `{"kind":"module","summary":"passing module","refs":["code.ok"]}`,
-		".agentguard/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","paths":["cmd/ok/"],"command":["true"]}`,
-		".agentguard/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","start":"run","steps":{"run":{"business":"business.no","pass":"passed","fail":"blocked"}}}`,
-		".agentguard/nodes/business.no.json": `{"kind":"business","summary":"blocking business","refs":["module.no"]}`,
-		".agentguard/nodes/module.no.json":   `{"kind":"module","summary":"blocking module","refs":["code.no"]}`,
-		".agentguard/nodes/code.no.json":     `{"kind":"code","summary":"failing command","paths":["cmd/no/"],"command":["false"]}`,
+		".agentguard/nodes/workflow.ok.json": `{"kind":"workflow","summary":"always passes","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.ok","pass":"passed","fail":"blocked"}}}`,
+		".agentguard/nodes/business.ok.json": `{"kind":"business","summary":"passing business","goal":"pass","accept":"passed","refs":["module.ok"]}`,
+		".agentguard/nodes/module.ok.json":   `{"kind":"module","summary":"passing module","duty":"pass","boundary":"nothing","refs":["code.ok"]}`,
+		".agentguard/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"]}`,
+		".agentguard/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.no","pass":"passed","fail":"blocked"}}}`,
+		".agentguard/nodes/business.no.json": `{"kind":"business","summary":"blocking business","goal":"fail","accept":"failed","refs":["module.no"]}`,
+		".agentguard/nodes/module.no.json":   `{"kind":"module","summary":"blocking module","duty":"fail","boundary":"nothing","refs":["code.no"]}`,
+		".agentguard/nodes/code.no.json":     `{"kind":"code","summary":"failing command","entry":"false","verify":"always fails","paths":["cmd/no/"],"command":["false"]}`,
 	} {
 		file := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

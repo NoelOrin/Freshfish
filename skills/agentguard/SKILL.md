@@ -28,10 +28,11 @@ description: Use when a repository contains .agentguard/, when asked to install 
 
 ## 维护
 
-- 模块职责变化：更新对应模块节点的 `summary`。
+- 模块职责变化：更新该模块节点的 `duty`、`boundary`，并同步 `summary`。
+- 节点知识：每层都有必填知识字段（workflow `trigger`/`gate`、business `goal`/`accept`、module `duty`/`boundary`、code `entry`/`verify`），`body` 可选，用来补长尾。
 - 路径或引用变化：`agentguard index > .agentguard/paths.json.tmp && mv .agentguard/paths.json.tmp .agentguard/paths.json`，再跑 `agentguard check`。
 - 编排变化：`agentguard graph <事件> > .agentguard/<事件>.mmd.tmp && mv .agentguard/<事件>.mmd.tmp .agentguard/<事件>.mmd`。
-- `paths.json` 和 `*.mmd` 是派生物，不手改；`check` 会拦缺失、断链、归属冲突和过期索引。
+- `paths.json` 和 `*.mmd` 是派生物，不手改；`check` 会拦缺失、断链、归属冲突、缺知识字段和过期索引。
 
 ## 退出码
 

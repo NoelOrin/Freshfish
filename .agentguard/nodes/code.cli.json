@@ -1,6 +1,9 @@
 {
   "kind": "code",
   "summary": "命令入口、仓库文档与外部 Agent 技能。",
+  "entry": "cmd/agentguard/main.go 是唯一入口，run 承接全部参数；README.md 与 AGENTS.md 是仓库文档，skills/ 是外部接入。",
+  "verify": "go test -count=1 ./... 覆盖 CLI 行为与本仓库自检：编排快照、索引新鲜度和真实仓库端到端。",
+  "body": "测试同时在真实仓库与临时仓库上跑：前者查本仓库自洽，后者查退出码与错误路径。",
   "paths": [
     "cmd/agentguard/",
     "README.md",

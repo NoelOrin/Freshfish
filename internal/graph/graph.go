@@ -11,23 +11,51 @@ import (
 )
 
 const IndexFile = "paths.json"
-const maxItems = 32
+
+const (
+	maxItems     = 32
+	maxSummary   = 512
+	maxKnowledge = 512
+	maxBody      = 4096
+)
 
 type Store struct{ FS fs.FS }
 type Node struct {
-	Kind    string          `json:"kind"`
-	Summary string          `json:"summary"`
-	Refs    []string        `json:"refs,omitempty"`
-	Paths   []string        `json:"paths,omitempty"`
-	Command []string        `json:"command,omitempty"`
-	Start   string          `json:"start,omitempty"`
-	Steps   map[string]Step `json:"steps,omitempty"`
+	Kind     string          `json:"kind"`
+	Summary  string          `json:"summary"`
+	Trigger  string          `json:"trigger,omitempty"`
+	Gate     string          `json:"gate,omitempty"`
+	Goal     string          `json:"goal,omitempty"`
+	Accept   string          `json:"accept,omitempty"`
+	Duty     string          `json:"duty,omitempty"`
+	Boundary string          `json:"boundary,omitempty"`
+	Entry    string          `json:"entry,omitempty"`
+	Verify   string          `json:"verify,omitempty"`
+	Body     string          `json:"body,omitempty"`
+	Refs     []string        `json:"refs,omitempty"`
+	Paths    []string        `json:"paths,omitempty"`
+	Command  []string        `json:"command,omitempty"`
+	Start    string          `json:"start,omitempty"`
+	Steps    map[string]Step `json:"steps,omitempty"`
 }
+
 type Step struct {
 	Business string `json:"business"`
 	Pass     string `json:"pass"`
 	Fail     string `json:"fail"`
 }
+
+// layers names the knowledge each kind must carry, in validation order.
+var layers = []struct {
+	kind   string
+	fields []string
+}{
+	{"workflow", []string{"trigger", "gate"}},
+	{"business", []string{"goal", "accept"}},
+	{"module", []string{"duty", "boundary"}},
+	{"code", []string{"entry", "verify"}},
+}
+
 type Match struct {
 	Code     string   `json:"code"`
 	Module   string   `json:"module"`
@@ -81,46 +109,99 @@ func (s Store) Node(id string) (Node, error) {
 	}
 	file := "nodes/" + id + ".json"
 	n, e := read[Node](s, file, 16384)
-	if e != nil {
-		return n, e
+	if e == nil {
+		if e = n.validate(); e != nil {
+			e, n = fmt.Errorf("%s: %w", file, e), Node{}
+		}
 	}
-	invalid := func(msg string) (Node, error) { return n, fmt.Errorf("%s: %s", file, msg) }
-	if strings.TrimSpace(n.Summary) == "" || len(n.Summary) > 512 {
-		return invalid("add a nonempty summary (max 512 bytes)")
+	return n, e
+}
+
+// validate checks one node definition on its own; cross-node references belong to Build.
+func (n Node) validate() error {
+	if strings.TrimSpace(n.Summary) == "" || len(n.Summary) > maxSummary {
+		return fmt.Errorf("add a nonempty summary (max %d bytes)", maxSummary)
 	}
 	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems || len(n.Command) > maxItems {
-		return invalid("too many entries")
+		return errors.New("too many entries")
 	}
 	for _, ref := range n.Refs {
 		if !ID(ref) {
-			return invalid("invalid reference " + ref)
+			return errors.New("invalid reference " + ref)
 		}
 	}
 	switch n.Kind {
 	case "workflow":
 		if len(n.Refs)+len(n.Paths)+len(n.Command) != 0 {
-			return invalid("workflow only declares steps")
+			return errors.New("workflow only declares steps")
 		}
 		if e := n.validateFlow(); e != nil {
-			return invalid(e.Error())
+			return e
 		}
 	case "business", "module":
 		if len(n.Refs) != 1 || len(n.Paths)+len(n.Command)+len(n.Steps) != 0 || n.Start != "" {
-			return invalid("requires exactly one reference to the next layer")
+			return errors.New("requires exactly one reference to the next layer")
 		}
 	case "code":
 		if len(n.Paths) == 0 || len(n.Command) == 0 || strings.TrimSpace(n.Command[0]) == "" || len(n.Refs)+len(n.Steps) != 0 || n.Start != "" {
-			return invalid("requires paths and a command")
+			return errors.New("requires paths and a command")
 		}
 		for _, p := range n.Paths {
 			if !RepoPath(strings.TrimSuffix(p, "/")) {
-				return invalid("invalid path " + p)
+				return errors.New("invalid path " + p)
 			}
 		}
 	default:
-		return invalid("unknown kind")
+		return errors.New("unknown kind")
 	}
-	return n, nil
+	return n.validateKnowledge()
+}
+
+func (n Node) field(name string) string {
+	switch name {
+	case "trigger":
+		return n.Trigger
+	case "gate":
+		return n.Gate
+	case "goal":
+		return n.Goal
+	case "accept":
+		return n.Accept
+	case "duty":
+		return n.Duty
+	case "boundary":
+		return n.Boundary
+	case "entry":
+		return n.Entry
+	case "verify":
+		return n.Verify
+	}
+	return ""
+}
+
+// validateKnowledge requires this layer's fields and rejects any other layer's.
+func (n Node) validateKnowledge() error {
+	for _, l := range layers {
+		for _, f := range l.fields {
+			v := n.field(f)
+			if l.kind != n.Kind {
+				if v != "" {
+					return fmt.Errorf("%s belongs to %s nodes", f, l.kind)
+				}
+				continue
+			}
+			if strings.TrimSpace(v) == "" {
+				return fmt.Errorf("add nonempty %s (max %d bytes)", f, maxKnowledge)
+			}
+			if len(v) > maxKnowledge {
+				return fmt.Errorf("%s exceeds %d bytes", f, maxKnowledge)
+			}
+		}
+	}
+	if len(n.Body) > maxBody {
+		return fmt.Errorf("body exceeds %d bytes", maxBody)
+	}
+	return nil
 }
 func (s Store) Events() (map[string]string, error) {
 	return read[map[string]string](s, "events.json", 65536)

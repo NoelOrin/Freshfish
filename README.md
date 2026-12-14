@@ -34,7 +34,7 @@ go build -o ~/bin/agentguard ./cmd/agentguard
 图随项目存放在 `.agentguard/`，与代码一起纳入版本控制，不依赖外部服务或会话。JSON 是唯一可编辑的图定义；[交付编排图](.agentguard/delivery.verify.mmd)是从同一份定义生成的快照，不手改。
 
 - `.agentguard/events.json`：事件 → 业务编排 ID。
-- `.agentguard/nodes/<id>.json`：每个节点一个文件。编排定义步骤和通过/失败分支，步骤引用业务；业务描述目标并引用模块；模块写明职责与边界并引用代码；代码声明覆盖的 `paths` 和执行用的 `command` 参数数组。以 `/` 结尾的路径表示目录。
+- `.agentguard/nodes/<id>.json`：每个节点一个文件。结构字段描述连线与执行，知识字段描述这一层做事时必须知道的事。
 - `.agentguard/paths.json`：从节点声明生成的索引，不手改。改路径或引用后，从根目录重新生成：
 
 ```sh
@@ -47,7 +47,20 @@ go run ./cmd/agentguard index > .agentguard/paths.json.tmp && mv .agentguard/pat
 go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.tmp && mv .agentguard/delivery.verify.mmd.tmp .agentguard/delivery.verify.mmd
 ```
 
-改动模块的 Agent 自己更新模块节点的 `summary`，无需人工补填。`check` 是显式的全图校验：检查类型、断链、路径归属冲突、空说明和索引过期，不执行动作。
+改动模块的 Agent 自己更新该模块节点的 `duty`、`boundary` 并同步 `summary`，无需人工补填。`check` 是显式的全图校验：检查类型、断链、路径归属冲突、缺知识字段和索引过期，不执行动作。
+
+## 节点知识
+
+每层都要带本层的知识字段，缺了会被 `check` 和 `show` 直接拒绝，不留兼容层：
+
+| 层 | 结构字段 | 知识字段（必填，各 512 字节内） |
+|---|---|---|
+| `workflow` | `start` `steps` | `trigger` 何时该跑 · `gate` 通过与阻断的含义 |
+| `business` | `refs` | `goal` 达成什么 · `accept` 怎样算做到 |
+| `module` | `refs` | `duty` 负责什么 · `boundary` 不负责什么、改动禁区 |
+| `code` | `paths` `command` | `entry` 从哪读起 · `verify` 该 command 在判定什么 |
+
+`summary` 是压成一行的结论，供 `locate`、`graph`、`trigger` 展示；知识字段是展开的判据，两者不重复同一件事。`body` 可选，放长尾知识，4096 字节内。以 `/` 结尾的路径表示目录。
 
 ## 触发交付验证
 

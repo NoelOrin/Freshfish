@@ -1,6 +1,9 @@
 {
   "kind": "module",
   "summary": "维护图节点读取、路径归属、事件调度和局部图生成；不读取源码正文。",
+  "duty": "解析并校验四层节点定义，从 code 节点的 paths 生成归属索引，按事件解析编排并执行命令。",
+  "boundary": "不读源码、不做 AST、不存会话状态；paths.json 与 .mmd 是派生物，只能重建不能手改；输出格式与退出码归 module.cli。",
+  "body": "归属按精确文件优先、其次最深目录前缀解析；src/lib 与 src/lib/ 视为同一路径，重复即拒绝。",
   "refs": [
     "code.graph"
   ]

@@ -1,6 +1,9 @@
 {
   "kind": "business",
   "summary": "确认事件和四层引用完整，路径索引与声明一致。",
+  "goal": "确认事件指向编排、四层引用闭合、路径归属唯一，且 paths.json 与节点声明一致。",
+  "accept": "agentguard check 退出码 0 即通过：无断链、无归属冲突、无过期索引；任一不成立即阻断。",
+  "body": "check 是只读校验，不执行任何 command；它复用 Build 的产出来比对索引，不做额外遍历。",
   "refs": [
     "module.graph"
   ]

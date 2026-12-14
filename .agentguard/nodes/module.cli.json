@@ -1,6 +1,9 @@
 {
   "kind": "module",
   "summary": "承接命令参数，呈现节点摘要和执行结果，并将进程退出状态映射为业务结果。",
+  "duty": "校验参数与 arity，把节点、索引、编排和触发结果编码为 JSON 或 Mermaid，并把退出状态映射为 0、1、2。",
+  "boundary": "不解析也不校验图内容，不决定业务含义；只调 internal/graph 的公开 API，出错原样进 stderr。",
+  "body": "trigger 把子命令输出透传到 stderr，stdout 只留终态 JSON；blocked 映射退出码 1，配置或执行错误为 2。",
   "refs": [
     "code.cli"
   ]

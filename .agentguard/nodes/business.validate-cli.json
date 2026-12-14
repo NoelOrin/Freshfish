@@ -1,6 +1,9 @@
 {
   "kind": "business",
   "summary": "确认 Agent 查询和触发命令可用，回归失败时阻断交付。",
+  "goal": "确认 locate、show、check、trigger 的真实行为可用，退出码语义不漂移。",
+  "accept": "go test -count=1 ./... 全部通过；用例覆盖退出码、索引新鲜度与编排快照一致性。",
+  "body": "测试用 t.Chdir 在临时仓库上跑真实 CLI，不 mock 文件系统，因此能挡住路径解析与退出码回归。",
   "refs": [
     "module.cli"
   ]
