@@ -11,9 +11,22 @@ go run ./cmd/agentguard locate internal/graph/workflow.go
 go run ./cmd/agentguard show module.graph
 go run ./cmd/agentguard events
 go run ./cmd/agentguard graph delivery.verify
+go run ./cmd/agentguard docs HEAD
 ```
 
 `locate` 只读路径索引：精确文件优先，其次是最深的目录前缀；新文件也能定位。返回代码、模块和引用该模块的业务 ID。`show` 每次只读一个节点，按需用返回的引用继续下钻；`graph` 只导出指定事件对应的编排，不展开业务、模块或源码。未命中不会回退到全图扫描。
+
+## 文档同步门禁
+
+code 节点用 `docs` 声明该范围覆盖的文档路径。代码改了而绑定文档没跟着改，门禁阻断：
+
+```sh
+go run ./cmd/agentguard docs HEAD
+```
+
+命令把 `git diff --name-only <base>` 的结果与未跟踪的新文件合并成变更集，按 `locate` 的归属规则比对。退出码 `0` 表示绑定文档已同步、`1` 表示有代码节点缺少文档更新、`2` 表示用法或 git 错误。只判定文档文件是否改动，不检查内容是否写对。CI 把 `HEAD` 换成目标分支（例如 `origin/main`）。
+
+stdout 是给 CI 消费的 JSON：`{"base":"HEAD","changed":3,"violations":[{"code":"code.docs","docs":["README.md"]}]}`；stderr 每个违规 code 一行。
 
 ## 外部 Agent 接入
 
@@ -58,7 +71,7 @@ go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.
 | `workflow` | `start` `steps` | `trigger` 何时该跑 · `gate` 通过与阻断的含义 |
 | `business` | `refs` | `goal` 达成什么 · `accept` 怎样算做到 |
 | `module` | `refs` | `duty` 负责什么 · `boundary` 不负责什么、改动禁区 |
-| `code` | `paths` `command` `tools` | `entry` 从哪读起 · `verify` 该 command 在判定什么 |
+| `code` | `paths` `command` `tools` `docs` | `entry` 从哪读起 · `verify` 该 command 在判定什么 |
 
 `summary` 是压成一行的结论，供 `locate`、`graph`、`trigger` 展示；知识字段是展开的判据，两者不重复同一件事。`body` 可选，放长尾知识，4096 字节内。以 `/` 结尾的路径表示目录。
 
@@ -74,4 +87,4 @@ go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.
 go run ./cmd/agentguard trigger delivery.verify
 ```
 
-本仓库的交付编排先检查图定义与索引，再运行 Go 测试；触发器只解析实际执行到的业务分支。Git hook 或 CI 可以调用同一入口，本工具不自动安装 hook，也不代发。`trigger` 会执行仓库声明的命令，只对可信仓库运行；无需 shell。使用构建后的二进制时，退出码 `0` 表示成功、`1` 表示流程阻断或路径未命中、`2` 表示用法或配置/执行错误。
+本仓库的交付编排依次走 `validate → docs → test`：先检查图定义与索引，再检查文档同步，最后运行 Go 测试；触发器只解析实际执行到的业务分支。Git hook 或 CI 可以调用同一入口，本工具不自动安装 hook，也不代发。`trigger` 会执行仓库声明的命令，只对可信仓库运行；无需 shell。使用构建后的二进制时，退出码 `0` 表示成功、`1` 表示流程阻断或路径未命中、`2` 表示用法或配置/执行错误。

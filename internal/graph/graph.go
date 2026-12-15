@@ -34,6 +34,7 @@ type Node struct {
 	Verify   string          `json:"verify,omitempty"`
 	Body     string          `json:"body,omitempty"`
 	Tools    []string        `json:"tools,omitempty"`
+	Docs     []string        `json:"docs,omitempty"`
 	Refs     []string        `json:"refs,omitempty"`
 	Paths    []string        `json:"paths,omitempty"`
 	Command  []string        `json:"command,omitempty"`
@@ -124,13 +125,26 @@ func (n Node) validate() error {
 	if strings.TrimSpace(n.Summary) == "" || len(n.Summary) > maxSummary {
 		return fmt.Errorf("add a nonempty summary (max %d bytes)", maxSummary)
 	}
-	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems || len(n.Command) > maxItems {
+	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems || len(n.Command) > maxItems || len(n.Docs) > maxItems {
 		return errors.New("too many entries")
 	}
 	for _, ref := range n.Refs {
 		if !ID(ref) {
 			return errors.New("invalid reference " + ref)
 		}
+	}
+	if len(n.Docs) != 0 && n.Kind != "code" {
+		return errors.New("docs belong to code nodes")
+	}
+	seenDocs := map[string]bool{}
+	for _, p := range n.Docs {
+		if !RepoPath(p) {
+			return errors.New("invalid doc path " + p)
+		}
+		if seenDocs[p] {
+			return errors.New("duplicate doc path " + p)
+		}
+		seenDocs[p] = true
 	}
 	if len(n.Tools) != 0 && n.Kind != "code" {
 		return errors.New("tools belong to code nodes")

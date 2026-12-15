@@ -300,3 +300,57 @@ func TestKnowledgeFieldsMatchLayers(t *testing.T) {
 		t.Errorf("Node field %q is not registered in layers", f)
 	}
 }
+func TestValidateDocs(t *testing.T) {
+	ok := codeNode()
+	ok.Docs = []string{"README.md", "docs/x.md"}
+	if err := ok.validate(); err != nil {
+		t.Fatalf("code docs: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		base Node
+		docs []string
+		want string
+	}{
+		{"workflow", workflowNode(), []string{"README.md"}, "docs"},
+		{"business", businessNode(), []string{"README.md"}, "docs"},
+		{"module", moduleNode(), []string{"README.md"}, "docs"},
+		{"empty", codeNode(), []string{""}, "path"},
+		{"invalid", codeNode(), []string{"../README.md"}, "path"},
+		{"duplicate", codeNode(), []string{"README.md", "README.md"}, "duplicate"},
+		{"count", codeNode(), make([]string, maxItems+1), "many"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := tc.base
+			x.Docs = tc.docs
+			if err := x.validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %s, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestNodeDecodesDocs(t *testing.T) {
+	const body = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md"]}`
+	s := Store{FS: fstest.MapFS{"nodes/code.json": {Data: []byte(body)}}}
+	n, err := s.Node("code")
+	if err != nil || !reflect.DeepEqual(n.Docs, []string{"README.md"}) {
+		t.Fatalf("docs: %v, %v", n.Docs, err)
+	}
+}
+func TestDocBindings(t *testing.T) {
+	const codeWithDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md","docs/x.md"]}`
+	const codeWithoutDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"]}`
+	s := Store{FS: fstest.MapFS{
+		"nodes/code.json":  {Data: []byte(codeWithDocs)},
+		"nodes/code2.json": {Data: []byte(codeWithoutDocs)},
+	}}
+	got, err := s.DocBindings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"code": {"README.md", "docs/x.md"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

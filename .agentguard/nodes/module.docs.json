@@ -1,0 +1,1 @@
+{"kind":"module","summary":"声明文档同步门禁并交付执行入口；不读取源码。","duty":"把文档同步门禁作为独立交付步骤接入编排，声明 code.docs 的职责边界。","boundary":"不实现 git 读取与违规判定，不决定文档内容，不读源码；产物由 code.docs 提供。","refs":["code.docs"]}

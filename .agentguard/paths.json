@@ -27,6 +27,13 @@
       "business.validate-cli"
     ]
   },
+  "cmd/agentguard/docs.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync"
+    ]
+  },
   "go.mod": {
     "code": "code.cli",
     "module": "module.cli",
@@ -39,6 +46,13 @@
     "module": "module.graph",
     "business": [
       "business.validate-graph"
+    ]
+  },
+  "internal/graph/docs.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync"
     ]
   },
   "skills/": {

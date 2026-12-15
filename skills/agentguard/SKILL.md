@@ -21,8 +21,9 @@ description: Use when a repository contains .agentguard/, when asked to install 
 1. `agentguard locate <仓库相对路径>` → `code`、`module`、`business`。**先定位，再打开源码。**
 2. `agentguard show <节点ID>` → 一次只读一个节点，按 `refs` 下钻到下一层。不要 `cat .agentguard/nodes/`，不要整读 `paths.json`。
 3. `agentguard events` → 事件对应哪张编排；再 `show <编排ID>` 看步骤和通过/失败边。
-4. 收尾前跑 `agentguard trigger <事件>`：`0` 通过，`1` 阻断，`2` 用法或配置/执行错误。失败时读 stderr 里那一步的命令输出，不要回头加载整张图。
-5. 需要画图时才 `agentguard graph <事件>`。
+4. `agentguard docs <base>` → 比对代码变更与 code 节点 `docs` 声明的文档；`1` 表示有代码节点缺少文档更新。
+5. 收尾前跑 `agentguard trigger <事件>`：`0` 通过，`1` 阻断，`2` 用法或配置/执行错误。失败时读 stderr 里那一步的命令输出，不要回头加载整张图。
+6. 需要画图时才 `agentguard graph <事件>`。
 
 源码只打开要改的那个文件；归属和职责由 `locate` / `show` 回答。`trigger` 会执行仓库声明的命令且不经 shell，只对可信仓库运行。
 
@@ -30,6 +31,7 @@ description: Use when a repository contains .agentguard/, when asked to install 
 
 - 模块职责变化：更新该模块节点的 `duty`、`boundary`，并同步 `summary`。
 - 节点知识：每层都有必填知识字段（workflow `trigger`/`gate`、business `goal`/`accept`、module `duty`/`boundary`、code `entry`/`verify`），`body` 可选，用来补长尾。
+- 文档绑定：改动模块覆盖的代码时，把需要同步的文档写进对应 code 节点的 `docs`；路径变化同样要重建索引。
 - 验证工具提示：`code.tools` 只提示该范围可用的外部验证命令（通用命令行，不绑定具体执行者）；治理图只判定结果，验证实现交给外部工具。
 - 路径或引用变化：`agentguard index > .agentguard/paths.json.tmp && mv .agentguard/paths.json.tmp .agentguard/paths.json`，再跑 `agentguard check`。
 - 编排变化：`agentguard graph <事件> > .agentguard/<事件>.mmd.tmp && mv .agentguard/<事件>.mmd.tmp .agentguard/<事件>.mmd`。
@@ -40,7 +42,7 @@ description: Use when a repository contains .agentguard/, when asked to install 
 | 码 | 含义 |
 |---|---|
 | 0 | 成功；触发流程到达通过终态 |
-| 1 | 路径未命中；触发流程阻断 |
+| 1 | 路径未命中、文档未同步；触发流程阻断 |
 | 2 | 用法错误、图定义非法、索引过期或命令执行失败 |
 
 ## 常见错误
@@ -50,4 +52,5 @@ description: Use when a repository contains .agentguard/, when asked to install 
 | 先读源码再定位 | 上下文膨胀，绕过治理图 |
 | 批量 cat 节点定义 | 违背按需读取，一次吞下整张图 |
 | 跳过 trigger 就交付 | 变更未经门禁 |
+| 改代码不改绑定文档 | `agentguard docs <base>` 退出 1 |
 | 手改 paths.json 或快照 | 下次 check 直接失败 |

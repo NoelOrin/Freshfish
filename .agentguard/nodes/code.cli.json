@@ -9,6 +9,11 @@
     "go vet ./...",
     "go run ./cmd/agentguard trigger delivery.verify"
   ],
+  "docs": [
+    "README.md",
+    "AGENTS.md",
+    "skills/agentguard/SKILL.md"
+  ],
   "paths": [
     "cmd/agentguard/",
     "README.md",
