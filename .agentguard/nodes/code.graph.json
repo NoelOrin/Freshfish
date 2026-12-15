@@ -9,6 +9,11 @@
     "go vet ./...",
     "go run ./cmd/agentguard check"
   ],
+  "docs": [
+    "README.md",
+    "AGENTS.md",
+    "skills/agentguard/SKILL.md"
+  ],
   "paths": [
     ".agentguard/",
     "internal/graph/"

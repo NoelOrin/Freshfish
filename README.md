@@ -85,4 +85,4 @@ go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.
 go run ./cmd/agentguard trigger delivery.verify
 ```
 
-本仓库的交付编排先检查图定义与索引，再检查文档同步，最后运行 Go 测试；触发器只解析实际执行到的业务分支。Git hook 或 CI 可以调用同一入口，本工具不自动安装 hook，也不代发。`trigger` 会执行仓库声明的命令，只对可信仓库运行；无需 shell。使用构建后的二进制时，退出码 `0` 表示成功、`1` 表示流程阻断或路径未命中、`2` 表示用法或配置/执行错误。
+本仓库的交付编排依次走 `validate → docs → test`：先检查图定义与索引，再检查文档同步，最后运行 Go 测试；触发器只解析实际执行到的业务分支。Git hook 或 CI 可以调用同一入口，本工具不自动安装 hook，也不代发。`trigger` 会执行仓库声明的命令，只对可信仓库运行；无需 shell。使用构建后的二进制时，退出码 `0` 表示成功、`1` 表示流程阻断或路径未命中、`2` 表示用法或配置/执行错误。

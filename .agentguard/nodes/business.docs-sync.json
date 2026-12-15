@@ -1,0 +1,1 @@
+{"kind":"business","summary":"确认代码变更时绑定文档同步更新，否则阻断交付。","goal":"代码变更而绑定文档未变更时阻断，文档单独变更不误报。","accept":"agentguard docs HEAD 退出码 0 即通过；退出码 1 列出需同步的代码节点与文档，任一存在即阻断。","refs":["module.docs"]}
