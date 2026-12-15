@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"agentguard/internal/graph"
 )
 
 func TestGraphRepository(t *testing.T) {
@@ -152,38 +155,73 @@ func newGitGraph(t *testing.T) {
 	}
 }
 
-func TestDocsExitCodes(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
+// TestDocsViolations feeds change sets directly so the gate's verdict is covered
+// without building a repository per case.
+func TestDocsViolations(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		files []string
-		want  int
-		out   string
+		name    string
+		changed []string
+		want    int
+		out     string
 	}{
-		{"untracked", []string{"cmd/ok/new.go"}, 1, `"code":"code.ok"`},
-		{"synced", []string{"cmd/ok/new.go", "docs/ok.md"}, 0, `"changed"`},
+		{"code-only", []string{"cmd/ok/new.go"}, 1, `"code":"code.ok"`},
+		{"synced", []string{"cmd/ok/new.go", "docs/ok.md"}, 0, `"violations":[]`},
 		{"doc-only", []string{"docs/ok.md"}, 0, `"violations":[]`},
 		{"space-path", []string{"cmd/ok/sp ace/new.go"}, 1, `"docs":["docs/ok.md"]`},
+		{"unowned", []string{"internal/x.go"}, 0, `"violations":[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			newGitGraph(t)
-			for _, name := range tc.files {
-				p := name
-				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
+			newGraph(t)
 			var out, stderr bytes.Buffer
-			if code := run([]string{"docs", "HEAD"}, &out, &stderr); code != tc.want || !strings.Contains(out.String(), tc.out) {
+			code := runDocsWith(context.Background(), testStore(t), &out, &stderr, "HEAD",
+				func(context.Context, string) ([]string, error) { return tc.changed, nil })
+			if code != tc.want || !strings.Contains(out.String(), tc.out) {
 				t.Fatalf("exit %d, out %q, stderr %q", code, out.String(), stderr.String())
 			}
 		})
 	}
+}
+
+// TestGitChanged proves the one path the fake cannot: what git actually reports.
+func TestGitChanged(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	newGitGraph(t)
+	if err := os.WriteFile(".agentguard/events.json", []byte(`{"ok":"workflow.ok","no":"workflow.no"} `), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	untracked := filepath.Join("cmd", "ok", "sp ace", "new.go")
+	if err := os.MkdirAll(filepath.Dir(untracked), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(untracked, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := gitChanged(context.Background(), "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, p := range paths {
+		got[p] = true
+	}
+	for _, want := range []string{".agentguard/events.json", untracked} {
+		if !got[want] {
+			t.Fatalf("missing %q in %v", want, paths)
+		}
+	}
+}
+
+// testStore opens the graph in the current directory the way the CLI does.
+func testStore(t *testing.T) graph.Store {
+	t.Helper()
+	dir, err := os.OpenRoot(".agentguard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { dir.Close() })
+	return graph.Store{FS: dir.FS()}
 }
 
 func newGraph(t *testing.T) {

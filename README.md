@@ -26,6 +26,8 @@ go run ./cmd/agentguard docs HEAD
 
 命令把 `git diff --name-only <base>` 的结果与未跟踪的新文件合并成变更集，按 `locate` 的归属规则比对。退出码 `0` 表示绑定文档已同步、`1` 表示有代码节点缺少文档更新、`2` 表示用法或 git 错误。只判定文档文件是否改动，不检查内容是否写对。CI 把 `HEAD` 换成目标分支（例如 `origin/main`）。
 
+stdout 是给 CI 消费的 JSON：`{"base":"HEAD","changed":3,"violations":[{"code":"code.docs","docs":["README.md"]}]}`；stderr 每个违规 code 一行。
+
 ## 外部 Agent 接入
 
 [skills/agentguard](skills/agentguard/SKILL.md) 是给外部 Agent 的技能：检测 `.agentguard/`、按 `locate → show → trigger` 的顺序工作、维护派生物。把它链进运行时的技能目录即可随会话激活：
