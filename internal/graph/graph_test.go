@@ -338,3 +338,19 @@ func TestNodeDecodesDocs(t *testing.T) {
 		t.Fatalf("docs: %v, %v", n.Docs, err)
 	}
 }
+func TestDocBindings(t *testing.T) {
+	const codeWithDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md","docs/x.md"]}`
+	const codeWithoutDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"]}`
+	s := Store{FS: fstest.MapFS{
+		"nodes/code.json":  {Data: []byte(codeWithDocs)},
+		"nodes/code2.json": {Data: []byte(codeWithoutDocs)},
+	}}
+	got, err := s.DocBindings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"code": {"README.md", "docs/x.md"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
