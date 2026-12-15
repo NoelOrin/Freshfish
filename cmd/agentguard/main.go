@@ -14,7 +14,7 @@ import (
 	"agentguard/internal/graph"
 )
 
-const usage = `usage: agentguard events | show <id> | locate <path> | index | check | graph <event> | trigger <event>`
+const usage = `usage: agentguard events | show <id> | locate <path> | index | check | graph <event> | trigger <event> | docs <base>`
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -23,7 +23,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	arity := map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2}
+	arity := map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2, "docs": 2}
 	if len(args) == 0 || arity[args[0]] != len(args) {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -97,6 +97,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if e == nil {
 			_, e = io.WriteString(stdout, text)
 		}
+	case "docs":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		code = runDocs(ctx, s, stdout, stderr, args[1])
 	case "trigger":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()

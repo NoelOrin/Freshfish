@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,6 +118,74 @@ func TestTriggerExitCodes(t *testing.T) {
 
 // newGraph writes a minimal four-layer graph into a temp dir, chdirs into it and
 // stores the index generated from the declarations.
+func TestDocsUsage(t *testing.T) {
+	for _, args := range [][]string{{"docs"}, {"docs", "HEAD", "extra"}} {
+		var out, stderr bytes.Buffer
+		if code := run(args, &out, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage") {
+			t.Fatalf("%v: %d, %q", args, code, stderr.String())
+		}
+	}
+}
+
+func TestDocsRejectsOptionBase(t *testing.T) {
+	newGraph(t)
+	var out, stderr bytes.Buffer
+	if code := run([]string{"docs", "-x"}, &out, &stderr); code != 2 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+}
+
+func newGitGraph(t *testing.T) {
+	t.Helper()
+	newGraph(t)
+	for _, args := range [][]string{
+		{"init"},
+		{"config", "user.email", "t@example.com"},
+		{"config", "user.name", "t"},
+		{"add", "-A"},
+		{"commit", "-m", "init"},
+	} {
+		cmd := exec.Command("git", args...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+}
+
+func TestDocsExitCodes(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	for _, tc := range []struct {
+		name  string
+		files []string
+		want  int
+		out   string
+	}{
+		{"untracked", []string{"cmd/ok/new.go"}, 1, `"code":"code.ok"`},
+		{"synced", []string{"cmd/ok/new.go", "docs/ok.md"}, 0, `"changed"`},
+		{"doc-only", []string{"docs/ok.md"}, 0, `"violations":[]`},
+		{"space-path", []string{"cmd/ok/sp ace/new.go"}, 1, `"docs":["docs/ok.md"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			newGitGraph(t)
+			for _, name := range tc.files {
+				p := name
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out, stderr bytes.Buffer
+			if code := run([]string{"docs", "HEAD"}, &out, &stderr); code != tc.want || !strings.Contains(out.String(), tc.out) {
+				t.Fatalf("exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+			}
+		})
+	}
+}
+
 func newGraph(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
@@ -125,7 +194,7 @@ func newGraph(t *testing.T) {
 		".agentguard/nodes/workflow.ok.json": `{"kind":"workflow","summary":"always passes","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.ok","pass":"passed","fail":"blocked"}}}`,
 		".agentguard/nodes/business.ok.json": `{"kind":"business","summary":"passing business","goal":"pass","accept":"passed","refs":["module.ok"]}`,
 		".agentguard/nodes/module.ok.json":   `{"kind":"module","summary":"passing module","duty":"pass","boundary":"nothing","refs":["code.ok"]}`,
-		".agentguard/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"]}`,
+		".agentguard/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"],"docs":["docs/ok.md"]}`,
 		".agentguard/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.no","pass":"passed","fail":"blocked"}}}`,
 		".agentguard/nodes/business.no.json": `{"kind":"business","summary":"blocking business","goal":"fail","accept":"failed","refs":["module.no"]}`,
 		".agentguard/nodes/module.no.json":   `{"kind":"module","summary":"blocking module","duty":"fail","boundary":"nothing","refs":["code.no"]}`,
