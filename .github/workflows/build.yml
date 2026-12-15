@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [main, implementation]
+    branches: [release, 'dev-*']
     tags: ['v*']
   pull_request:
 
