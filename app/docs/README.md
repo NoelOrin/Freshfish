@@ -8,7 +8,7 @@
 
 ## 本地开发
 
-依赖的 pnpm 版本由 `package.json` 的 `packageManager` 指定（pnpm@11.28.5）；CI 的 pnpm/action-setup 通过 `package_json_file` 读它。
+依赖的 pnpm 版本由 `package.json` 的 `packageManager` 指定（pnpm@11.28.5，需要 Node.js 22+）；CI 的 pnpm/action-setup 通过 `package_json_file` 读它，并设 Node 22。
 
 在本目录（`app/docs`）下运行：
 
