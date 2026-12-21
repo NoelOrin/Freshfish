@@ -1,0 +1,9 @@
+{
+  "kind": "module",
+  "summary": "维护 docs lock 确认契约：确认记录用 commit 与摘要绑定当前代码和文档状态。",
+  "duty": "实现 agentguard confirm 写入 .agentguard/docs.lock.json，agentguard lock 比对每个 code 节点的摘要并阻断未确认的漂移。",
+  "boundary": "不判断文档内容对错，不修改文档；只比较按 paths 与 docs 声明的文件内容算出的摘要。",
+  "refs": [
+    "code.docs-lock"
+  ]
+}

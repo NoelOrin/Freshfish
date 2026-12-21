@@ -14,7 +14,7 @@ import (
 	"agentguard/internal/graph"
 )
 
-const usage = `usage: agentguard events | show <id> | locate <path> | index | check | graph <event> | trigger <event> | docs <base>`
+const usage = `usage: agentguard events | show <id> | locate <path> | index | check | graph <event> | trigger <event> | docs <base> | refs | stale | confirm | lock`
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -23,7 +23,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	arity := map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2, "docs": 2}
+	arity := map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2, "docs": 2, "refs": 1, "stale": 1, "confirm": 1, "lock": 1}
 	if len(args) == 0 || arity[args[0]] != len(args) {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -101,6 +101,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		code = runDocs(ctx, s, stdout, stderr, args[1])
+	case "refs":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		code = runRefs(ctx, s, stdout, stderr)
+	case "stale":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		code = runStale(ctx, s, stdout, stderr)
+	case "confirm":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		code = runConfirm(ctx, s, stdout, stderr)
+	case "lock":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		code = runLock(ctx, s, stdout, stderr)
 	case "trigger":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()

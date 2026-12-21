@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "entries": {
+    "code.cli": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:e89d281eafe93ba69c5268b9f4172017a4f37a32ff387f41dc7306573698e830"
+    },
+    "code.docs": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:33f595fb4c6ca60cd34fe84863ee30d023cc58a2160bd6ba1cc1713e93e1b346"
+    },
+    "code.docs-lock": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:eed394a59dec24e968bdd9aef56a45a499fb9dee1e2a15eac7faaa93a398f9c6"
+    },
+    "code.docs-refs": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:84812eaa5b11ea93267a15cf42276bd125be8f489573c94a8a51a26342ce0eb6"
+    },
+    "code.docs-site": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:d67738249afc01cd86b6dc2dd9e39ce7d450c38f699386dbc23d9304539ca89a"
+    },
+    "code.docs-stale": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:e8a7964b453b85af679fd4ae041de4991ab9b17adec80d0fb2e0b7200444e0c6"
+    },
+    "code.graph": {
+      "commit": "db365992b64e072007b1e54f1696a1d5ae564f49",
+      "digest": "sha256:07e21855efc97d9d1ca53ffb3018c51c69bdb3d142d4a8fbe1331cb26fc4a0d1"
+    }
+  }
+}

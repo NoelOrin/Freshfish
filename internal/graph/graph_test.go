@@ -15,6 +15,7 @@ func def(kind, summary, extra string) *fstest.MapFile {
 		"business": `"goal":"reach the goal","accept":"goal reached"`,
 		"module":   `"duty":"owns it","boundary":"nothing else"`,
 		"code":     `"entry":"start here","verify":"command passes"`,
+		"doc":      `"owner":"maintainer","review":"review when code changes"`,
 	}[kind]
 	body := `{"kind":"` + kind + `","summary":"` + summary + `",` + knowledge
 	if extra != "" {
@@ -173,6 +174,66 @@ func moduleNode() Node {
 
 func codeNode() Node {
 	return Node{Kind: "code", Summary: "entry", Entry: "start here", Verify: "passes", Paths: []string{"src/"}, Command: []string{"true"}}
+}
+
+func docNode() Node {
+	return Node{Kind: "doc", Summary: "docs", Owner: "maintainer", Review: "review when code changes", Paths: []string{"README.md"}, Refs: []string{"code"}}
+}
+
+func TestValidateDocNode(t *testing.T) {
+	ok := docNode()
+	if err := ok.validate(); err != nil {
+		t.Fatalf("doc node: %v", err)
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*Node)
+		want   string
+	}{
+		{"owner", func(n *Node) { n.Owner = "" }, "owner"},
+		{"review", func(n *Node) { n.Review = "" }, "review"},
+		{"paths", func(n *Node) { n.Paths = nil }, "paths"},
+		{"refs", func(n *Node) { n.Refs = nil }, "refs"},
+		{"command", func(n *Node) { n.Command = []string{"true"} }, "doc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := docNode()
+			tc.mutate(&n)
+			if err := n.validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %s error, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestBuildAttachesDocNodes(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
+		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
+		"nodes/code.json":   def("code", "test entry", `"paths":["src/"],"command":["go","test"]`),
+		"nodes/docs.json":   def("doc", "docs for src", `"paths":["src/README.md"],"refs":["code"]`),
+	}}
+	idx, err := s.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := idx.Locate("src/README.md")
+	if !ok || !reflect.DeepEqual(m.Docs, []string{"docs"}) {
+		t.Fatalf("docs: %v, %v", m, ok)
+	}
+	bad := Store{FS: fstest.MapFS{
+		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
+		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
+		"nodes/code.json":   def("code", "test entry", `"paths":["src/"],"command":["go","test"]`),
+		"nodes/docs.json":   def("doc", "docs for src", `"paths":["src/README.md"],"refs":["mod"]`),
+	}}
+	if _, err := bad.Build(); err == nil || !strings.Contains(err.Error(), "expected code") {
+		t.Fatalf("want expected code error, got %v", err)
+	}
 }
 
 func TestValidateTools(t *testing.T) {

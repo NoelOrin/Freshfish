@@ -32,6 +32,8 @@ type Node struct {
 	Boundary string          `json:"boundary,omitempty"`
 	Entry    string          `json:"entry,omitempty"`
 	Verify   string          `json:"verify,omitempty"`
+	Owner    string          `json:"owner,omitempty"`
+	Review   string          `json:"review,omitempty"`
 	Body     string          `json:"body,omitempty"`
 	Tools    []string        `json:"tools,omitempty"`
 	Docs     []string        `json:"docs,omitempty"`
@@ -57,12 +59,14 @@ var layers = []struct {
 	{"business", []string{"goal", "accept"}},
 	{"module", []string{"duty", "boundary"}},
 	{"code", []string{"entry", "verify"}},
+	{"doc", []string{"owner", "review"}},
 }
 
 type Match struct {
 	Code     string   `json:"code"`
 	Module   string   `json:"module"`
 	Business []string `json:"business"`
+	Docs     []string `json:"docs,omitempty"`
 }
 type Index map[string]Match
 
@@ -181,6 +185,15 @@ func (n Node) validate() error {
 				return fmt.Errorf("tool exceeds %d bytes", maxTool)
 			}
 		}
+	case "doc":
+		if len(n.Paths) == 0 || len(n.Refs) == 0 || len(n.Command)+len(n.Steps) != 0 || n.Start != "" {
+			return errors.New("doc requires paths and refs")
+		}
+		for _, p := range n.Paths {
+			if !RepoPath(strings.TrimSuffix(p, "/")) {
+				return errors.New("invalid path " + p)
+			}
+		}
 	default:
 		return errors.New("unknown kind")
 	}
@@ -205,6 +218,10 @@ func (n Node) field(name string) string {
 		return n.Entry
 	case "verify":
 		return n.Verify
+	case "owner":
+		return n.Owner
+	case "review":
+		return n.Review
 	}
 	return ""
 }
@@ -309,6 +326,12 @@ func (s Store) Build() (Index, error) {
 				return nil, fmt.Errorf("%s: code %q already owned by %s", id, ref, prior)
 			}
 			modules[ref] = id
+		case "doc":
+			for _, ref := range n.Refs {
+				if nodes[ref].Kind != "code" {
+					return nil, fmt.Errorf("%s: expected code %q", id, ref)
+				}
+			}
 		}
 	}
 	output := Index{}
@@ -333,7 +356,42 @@ func (s Store) Build() (Index, error) {
 				return nil, fmt.Errorf("path %q claimed by %s and %s", key, old, id)
 			}
 			claimed[key] = id
-			output[p] = Match{id, mod, bs}
+			output[p] = Match{Code: id, Module: mod, Business: bs}
+		}
+	}
+	docOwners := map[string]string{}
+	for _, id := range ids {
+		n := nodes[id]
+		if n.Kind != "doc" {
+			continue
+		}
+		for _, p := range n.Paths {
+			if prior, ok := docOwners[p]; ok {
+				return nil, fmt.Errorf("doc path %q claimed by %s and %s", p, prior, id)
+			}
+			key := p
+			if _, ok := output[key]; !ok {
+				for q := p; q != "."; {
+					q = path.Dir(q)
+					if _, ok := output[q+"/"]; ok {
+						key = q + "/"
+						break
+					}
+				}
+			}
+			m, ok := output[key]
+			if !ok {
+				return nil, fmt.Errorf("%s: doc path %q has no code owner", id, p)
+			}
+			docOwners[p] = id
+			m.Docs = append(m.Docs, id)
+			output[key] = m
+		}
+	}
+	for p, m := range output {
+		if len(m.Docs) > 1 {
+			slices.Sort(m.Docs)
+			output[p] = m
 		}
 	}
 	return output, nil

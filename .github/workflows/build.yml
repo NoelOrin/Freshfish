@@ -14,10 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test ./...
+      - name: Docs sync gate
+        if: github.event_name == 'pull_request'
+        run: go run ./cmd/agentguard docs "${{ github.event.pull_request.base.sha }}"
+      - name: Delivery verify
+        run: go run ./cmd/agentguard trigger delivery.verify
 
   build:
     needs: test
@@ -58,11 +64,39 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Checkout first so a later artifact download can populate dist/ at the root.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org
+      # The build jobs produced the binaries; reuse them for the npm package.
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      - name: Verify tag matches package version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "tag v$tag != package.json version $pkg" >&2
+            exit 1
+          fi
+      - name: Install
+        run: npm ci
+      - name: Assemble binaries
+        run: npm run assemble:binaries
+      - name: Test
+        run: npm test
+      - name: Check package contents
+        run: npm pack --dry-run
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           generate_release_notes: true
+      - name: Publish to npm
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

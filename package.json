@@ -1,0 +1,41 @@
+{
+  "name": "agentguard",
+  "version": "0.1.0",
+  "description": "Repository governance graph CLI: locate ownership, show nodes, verify delivery gates.",
+  "keywords": [
+    "agentguard",
+    "cli",
+    "governance",
+    "agent",
+    "documentation"
+  ],
+  "homepage": "https://github.com/NoelOrin/agentguard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NoelOrin/agentguard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NoelOrin/agentguard/issues"
+  },
+  "license": "MIT",
+  "author": "NoelOrin",
+  "bin": {
+    "agentguard": "bin/agentguard.js"
+  },
+  "files": [
+    "bin/agentguard.js",
+    "bin/targets/",
+    "lib/",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "assemble:binaries": "node scripts/assemble-binaries.js",
+    "pack:check": "npm pack --dry-run"
+  }
+}

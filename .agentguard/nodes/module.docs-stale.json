@@ -1,0 +1,9 @@
+{
+  "kind": "module",
+  "summary": "维护文档时效报告：用 git 历史比较绑定代码与文档的最后改动时间，只报告不阻断。",
+  "duty": "实现 agentguard stale：用 git 历史比较 code 节点 paths 与对应 docs 的最后改动时间并输出 stale 列表。",
+  "boundary": "不阻断、不修改文档、不引入 last_reviewed 元数据；陈旧判断只以 git 历史为准且只报告。",
+  "refs": [
+    "code.docs-stale"
+  ]
+}

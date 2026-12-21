@@ -1,0 +1,26 @@
+{
+  "kind": "code",
+  "summary": "文档时效报告命令与判定。",
+  "entry": "cmd/agentguard/stale.go 的 runStale 取 DocBindings，runStaleWith 比较 lastChangeFunc 返回的时间，gitLastChange 读 git log。",
+  "verify": "agentguard stale 列出绑定代码最后改动晚于文档的 code 节点；退出码恒 0（执行失败为 2），仅报告不阻断。",
+  "tools": [
+    "go test ./...",
+    "go vet ./...",
+    "go run ./cmd/agentguard stale"
+  ],
+  "docs": [
+    "README.md",
+    "skills/agentguard/SKILL.md",
+    "app/docs/docs/guide/commands.md",
+    "app/docs/docs/guide/doc-gate.md"
+  ],
+  "paths": [
+    "cmd/agentguard/stale.go"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/agentguard",
+    "stale"
+  ]
+}

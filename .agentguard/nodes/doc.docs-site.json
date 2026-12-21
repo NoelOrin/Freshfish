@@ -1,0 +1,12 @@
+{
+  "kind": "doc",
+  "summary": "VitePress 文档站全部页面的文档节点。",
+  "owner": "文档站维护者",
+  "review": "文档站页面或治理定义变化时复核。",
+  "paths": [
+    "app/docs/"
+  ],
+  "refs": [
+    "code.docs-site"
+  ]
+}

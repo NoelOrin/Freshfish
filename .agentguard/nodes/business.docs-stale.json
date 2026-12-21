@@ -1,0 +1,9 @@
+{
+  "kind": "business",
+  "summary": "报告绑定代码晚于文档最后改动的陈旧文档，只报告不阻断。",
+  "goal": "按时效信号暴露可能陈旧的文档：绑定代码最后改动晚于绑定文档最后改动即列为 stale。",
+  "accept": "agentguard stale 退出码 0 并输出 stale 列表即通过；无信号时列表为空，陈旧不阻断交付。",
+  "refs": [
+    "module.docs-stale"
+  ]
+}

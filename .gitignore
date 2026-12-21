@@ -1,2 +1,18 @@
-/bin/
+# Local Go build output (bin/agentguard Mach-O/ELF binary). The JS launcher is tracked.
+/bin/agentguard
+/bin/agentguard.exe
 /agentguard
+
+# Assembled platform binaries and CI build output.
+/bin/targets/
+/dist/
+
+# npm artifacts.
+*.tgz
+node_modules/
+
+# Temporary working docs.
+/.tmp/
+
+# macOS metadata.
+.DS_Store

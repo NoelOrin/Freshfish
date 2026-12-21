@@ -1,0 +1,9 @@
+{
+  "kind": "business",
+  "summary": "确认 docs 声明与文档内引用都指向真实存在的仓库对象，并让无主路径可见。",
+  "goal": "确认 docs 声明的文件真实存在，Markdown 中指向本仓库的链接可解析，无 code 归属的路径被显式列出。",
+  "accept": "agentguard refs 退出码 0 即通过：无缺失 docs 路径、无断链、无无主路径；任一存在即退出 1 阻断。",
+  "refs": [
+    "module.docs-refs"
+  ]
+}
