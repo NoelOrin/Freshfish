@@ -4,7 +4,7 @@ AgentGuard 是一个独立 Go CLI（Go 1.24+）。它把仓库治理拆成四层
 
 ## 文档站
 
-文档站是独立包，位于 `app/docs`（VitePress），集中呈现快速开始、命令参考、四层治理模型、下游接入与文档同步门禁；内容以索引化方式指向本仓库的真实文件，治理定义仍是唯一来源。
+文档站是独立包，位于 `app/docs`（VitePress），集中呈现快速开始、命令参考、四层治理模型、下游接入与文档同步门禁；内容以索引化方式指向本仓库的真实文件，治理定义仍是唯一来源。依赖的 pnpm 版本由 `app/docs/package.json` 的 `packageManager` 指定，CI 的 pnpm/action-setup 从该文件读取。
 
 ```sh
 cd app/docs
