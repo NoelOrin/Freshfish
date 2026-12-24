@@ -76,21 +76,37 @@ func (s Store) Trigger(ctx context.Context, event string, run func(context.Conte
 	if e != nil {
 		return "", e
 	}
+	// Resolve and validate each node once per run; steps may revisit the same chain.
+	cache := map[string]Node{}
+	resolve := func(id, kind string) (Node, error) {
+		if node, ok := cache[id]; ok {
+			if node.Kind != kind {
+				return Node{}, fmt.Errorf("%s: expected %s, got %s", id, kind, node.Kind)
+			}
+			return node, nil
+		}
+		node, err := s.typed(id, kind)
+		if err != nil {
+			return Node{}, err
+		}
+		cache[id] = node
+		return node, nil
+	}
 	id := n.Start
 	for id != "passed" && id != "blocked" {
 		if e := ctx.Err(); e != nil {
 			return "", e
 		}
 		step := n.Steps[id]
-		b, e := s.typed(step.Business, "business")
+		b, e := resolve(step.Business, "business")
 		if e != nil {
 			return "", e
 		}
-		m, e := s.typed(b.Refs[0], "module")
+		m, e := resolve(b.Refs[0], "module")
 		if e != nil {
 			return "", e
 		}
-		c, e := s.typed(m.Refs[0], "code")
+		c, e := resolve(m.Refs[0], "code")
 		if e != nil {
 			return "", e
 		}

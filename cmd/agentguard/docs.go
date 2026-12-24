@@ -3,119 +3,168 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"slices"
 	"strings"
 
 	"agentguard/internal/graph"
 )
 
-type docViolation struct {
-	Code string   `json:"code"`
-	Docs []string `json:"docs"`
+type docNodeReview struct {
+	ID      string `json:"id"`
+	Summary string `json:"summary"`
+	Owner   string `json:"owner"`
+	Review  string `json:"review"`
 }
 
-type docReport struct {
-	Base       string         `json:"base"`
-	Changed    int            `json:"changed"`
-	Violations []docViolation `json:"violations"`
+type moduleReview struct {
+	ID       string `json:"id"`
+	Summary  string `json:"summary"`
+	Duty     string `json:"duty"`
+	Boundary string `json:"boundary"`
 }
 
-// changedFunc lists repository-relative paths changed since base.
-type changedFunc func(context.Context, string) ([]string, error)
+type docReview struct {
+	Code         string          `json:"code"`
+	ChangedFiles []string        `json:"changedFiles"`
+	Docs         []string        `json:"docs"`
+	DocNodes     []docNodeReview `json:"docNodes"`
+	Module       *moduleReview   `json:"module,omitempty"`
+	Confirmed    bool            `json:"confirmed"`
+}
 
+type docReviewReport struct {
+	Base    string      `json:"base"`
+	Changed int         `json:"changed"`
+	Reviews []docReview `json:"reviews"`
+}
+
+// confirmFunc reports which code nodes have a confirmation matching current state.
+type confirmFunc func(context.Context, graph.Store, changeScope) (map[string]bool, error)
+
+// runDocs reminds the agent to review bound docs when their code changes and
+// blocks (exit 1) until the review is confirmed via agentguard confirm.
 func runDocs(ctx context.Context, s graph.Store, stdout, stderr io.Writer, base string) int {
-	return runDocsWith(ctx, s, stdout, stderr, base, gitChanged)
+	if base == "--staged" {
+		return runDocsWith(ctx, s, stdout, stderr, "--staged", stagedChanged, confirmedByLock)
+	}
+	return runDocsWith(ctx, s, stdout, stderr, base, gitChanged, confirmedByLock)
 }
 
-// runDocsWith decides the gate from a change set; only gitChanged touches git.
-func runDocsWith(ctx context.Context, s graph.Store, stdout, stderr io.Writer, base string, changed changedFunc) int {
-	if base == "" || strings.HasPrefix(base, "-") {
-		fmt.Fprintln(stderr, "invalid base")
-		return 2
+func runDocsWith(ctx context.Context, s graph.Store, stdout, stderr io.Writer, base string, changed changedFunc, confirmed confirmFunc) int {
+	scope, code := loadChangeScope(ctx, s, stderr, base, changed)
+	if code != 0 {
+		return code
 	}
-	paths, err := changed(ctx, base)
+	state, err := confirmed(ctx, s, scope)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	idx, err := s.Index()
-	if err != nil {
+	reviews := make([]docReview, 0)
+	blocked := false
+	for _, code := range scope.codes() {
+		docs := scope.DocBindings[code]
+		if len(docs) == 0 {
+			continue
+		}
+		nodes, err := docNodeReviews(s, scope.Index, docs)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		module, err := moduleReviewFor(s, scope.Index, scope.ByCode[code][0])
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		ok := state[code]
+		reviews = append(reviews, docReview{
+			Code:         code,
+			ChangedFiles: scope.ByCode[code],
+			Docs:         docs,
+			DocNodes:     nodes,
+			Module:       module,
+			Confirmed:    ok,
+		})
+		if ok {
+			continue
+		}
+		blocked = true
+		fmt.Fprintf(stderr, "%s: 代码已变更，请复核对应文档是否需要更新: %s\n", code, strings.Join(docs, ", "))
+		for _, n := range nodes {
+			fmt.Fprintf(stderr, "  doc %s: owner=%s; review=%s\n", n.ID, n.Owner, n.Review)
+		}
+		if module != nil {
+			fmt.Fprintf(stderr, "  module %s: duty=%s; boundary=%s\n", module.ID, module.Duty, module.Boundary)
+		}
+		fmt.Fprintln(stderr, "  复核后运行 agentguard confirm 通过门禁")
+	}
+	if err := json.NewEncoder(stdout).Encode(docReviewReport{Base: scope.Base, Changed: scope.Changed, Reviews: reviews}); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	bindings, err := s.DocBindings()
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	docPaths := map[string]bool{}
-	for _, docs := range bindings {
-		for _, d := range docs {
-			docPaths[d] = true
-		}
-	}
-	changedSet := map[string]bool{}
-	for _, p := range paths {
-		if p != "" {
-			changedSet[p] = true
-		}
-	}
-	violations := []docViolation{}
-	seen := map[string]bool{}
-	for p := range changedSet {
-		if docPaths[p] {
-			continue
-		}
-		m, ok := idx.Locate(p)
-		if !ok || seen[m.Code] {
-			continue
-		}
-		docs := bindings[m.Code]
-		if len(docs) == 0 || slices.ContainsFunc(docs, func(d string) bool { return changedSet[d] }) {
-			continue
-		}
-		violations = append(violations, docViolation{Code: m.Code, Docs: docs})
-		seen[m.Code] = true
-	}
-	slices.SortFunc(violations, func(a, b docViolation) int { return strings.Compare(a.Code, b.Code) })
-	report := docReport{Base: base, Changed: len(changedSet), Violations: violations}
-	if err := json.NewEncoder(stdout).Encode(report); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	for _, v := range violations {
-		fmt.Fprintf(stderr, "%s: change one of %s\n", v.Code, strings.Join(v.Docs, ", "))
-	}
-	if len(violations) > 0 {
+	if blocked {
 		return 1
 	}
 	return 0
 }
 
-// gitChanged reads working tree changes against base plus untracked files.
-func gitChanged(ctx context.Context, base string) ([]string, error) {
-	var paths []string
-	for _, argv := range [][]string{
-		{"git", "-c", "core.quotePath=false", "diff", "--name-only", "-z", base},
-		{"git", "ls-files", "--others", "--exclude-standard", "-z"},
-	} {
-		out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).Output()
-		if err != nil {
-			var failed *exec.ExitError
-			if errors.As(err, &failed) {
-				return nil, fmt.Errorf("%s: %s", strings.Join(argv, " "), strings.TrimSpace(string(failed.Stderr)))
-			}
-			return nil, err
-		}
-		for _, p := range strings.Split(string(out), "\x00") {
-			if p != "" {
-				paths = append(paths, p)
+func confirmedByLock(ctx context.Context, s graph.Store, scope changeScope) (map[string]bool, error) {
+	files, err := gitFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lock, err := readLock()
+	if err != nil {
+		return nil, err
+	}
+	digests, err := stateDigestFor(files, scope.Index, scope.DocBindings, scope.ByCode)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(digests))
+	for code, d := range digests {
+		e, ok := lock.Entries[code]
+		out[code] = ok && e.Digest == d
+	}
+	return out, nil
+}
+
+func docNodeReviews(s graph.Store, idx graph.Index, docs []string) ([]docNodeReview, error) {
+	set := map[string]bool{}
+	for _, d := range docs {
+		if m, ok := idx.Locate(d); ok {
+			for _, id := range m.Docs {
+				set[id] = true
 			}
 		}
 	}
-	return paths, nil
+	ids := make([]string, 0, len(set))
+	for id := range set {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	out := make([]docNodeReview, 0, len(ids))
+	for _, id := range ids {
+		n, err := s.Node(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, docNodeReview{ID: id, Summary: n.Summary, Owner: n.Owner, Review: n.Review})
+	}
+	return out, nil
+}
+
+func moduleReviewFor(s graph.Store, idx graph.Index, file string) (*moduleReview, error) {
+	m, ok := idx.Locate(file)
+	if !ok || m.Module == "" {
+		return nil, nil
+	}
+	n, err := s.Node(m.Module)
+	if err != nil {
+		return nil, err
+	}
+	return &moduleReview{ID: m.Module, Summary: n.Summary, Duty: n.Duty, Boundary: n.Boundary}, nil
 }

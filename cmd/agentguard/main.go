@@ -10,11 +10,17 @@ import (
 	"os/exec"
 	"os/signal"
 	"reflect"
+	"syscall"
 
 	"agentguard/internal/graph"
 )
 
-const usage = `usage: agentguard events | show <id> | locate <path> | index | check | graph <event> | trigger <event> | docs <base>`
+const usage = `usage: agentguard events | show <id> | locate <path> | locate-many <path>... | index | check | graph <event> | trigger <event> | docs <base|--staged> | tests <base|--staged> | refs | confirm | lock`
+
+var arity = map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2, "docs": 2, "tests": 2, "refs": 1, "confirm": 1, "lock": 1}
+
+// allowedCommands is the allowlist of executables trigger may spawn from graph metadata.
+var allowedCommands = map[string]bool{"go": true, "true": true, "false": true}
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -23,8 +29,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	}
-	arity := map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2, "docs": 2}
-	if len(args) == 0 || arity[args[0]] != len(args) {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	// locate-many 是变参命令：一次加载索引，解析多个路径。
+	if args[0] == "locate-many" {
+		if len(args) < 2 {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+	} else if arity[args[0]] != len(args) {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -43,6 +58,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	s := graph.Store{FS: dir.FS()}
 	out := json.NewEncoder(stdout)
 	code := 0
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	switch args[0] {
 	case "events":
 		var events map[string]string
@@ -72,6 +89,28 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		e = out.Encode(match)
+	case "locate-many":
+		var i graph.Index
+		i, e = s.Index()
+		if e != nil {
+			break
+		}
+		matches := make(map[string]*graph.Match, len(args)-1)
+		for _, p := range args[1:] {
+			if !graph.RepoPath(p) {
+				e = fmt.Errorf("invalid repository-relative path %q", p)
+				break
+			}
+			if m, ok := i.Locate(p); ok {
+				match := m
+				matches[p] = &match
+			} else {
+				matches[p] = nil
+			}
+		}
+		if e == nil {
+			e = out.Encode(matches)
+		}
 	case "index", "check":
 		var expected graph.Index
 		expected, e = s.Build()
@@ -98,14 +137,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 			_, e = io.WriteString(stdout, text)
 		}
 	case "docs":
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-		defer stop()
 		code = runDocs(ctx, s, stdout, stderr, args[1])
+	case "tests":
+		code = runTests(ctx, s, stdout, stderr, args[1])
+	case "refs":
+		code = runRefs(ctx, s, stdout, stderr)
+	case "confirm":
+		code = runConfirm(ctx, s, stdout, stderr)
+	case "lock":
+		code = runLock(ctx, s, stdout, stderr)
 	case "trigger":
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-		defer stop()
 		var result string
 		result, e = s.Trigger(ctx, args[1], func(ctx context.Context, argv []string) (bool, error) {
+			if len(argv) == 0 || !allowedCommands[argv[0]] {
+				return false, fmt.Errorf("command not allowed: %v", argv)
+			}
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Stdout, cmd.Stderr = stderr, stderr
 			err := cmd.Run()
@@ -114,6 +160,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 			var failed *exec.ExitError
 			if errors.As(err, &failed) {
+				if failed.ExitCode() < 0 {
+					return false, err
+				}
 				return false, nil
 			}
 			return err == nil, err

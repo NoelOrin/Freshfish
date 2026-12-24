@@ -1,1 +1,38 @@
-{"kind":"code","summary":"文档同步门禁的实现与子命令。","entry":"internal/graph/docs.go 提供 DocBindings；cmd/agentguard/docs.go 里 runDocsWith 判定违规、gitChanged 读变更集，git 只在这一处，测试可注入变更集；测试在同目录 _test.go。","verify":"go test ./... 覆盖 docs 字段校验、DocBindings 与 docs 子命令退出码；agentguard check 校验图定义与索引。","tools":["go test ./...","go vet ./...","go run ./cmd/agentguard docs HEAD"],"paths":["internal/graph/docs.go","cmd/agentguard/docs.go"],"command":["go","run","./cmd/agentguard","docs","HEAD"],"docs":["README.md","skills/agentguard/SKILL.md"]}
+{
+  "kind": "code",
+  "summary": "代码变更触发的文档复核提醒门控与测试同步门禁。",
+  "entry": "cmd/agentguard/sync.go 的 loadChangeScope 是共享变更集与非源码分类；docs.go 输出需复核的绑定文档、doc 节点 owner/review 与模块职责，并比对 docs.lock 中的确认摘要决定 0/1；tests.go 判定绑定测试是否同步。",
+  "verify": "agentguard docs <base|--staged> 对应代码变更未确认时退出 1 并输出提醒，确认后退出 0，用法/图/git 错误退出 2；agentguard tests <base|--staged> 退出 0 表示绑定测试已同步、1 表示未同步；go test ./... 覆盖确认门控与共享分类。",
+  "tools": [
+    "go test ./...",
+    "go vet ./...",
+    "go run ./cmd/agentguard docs HEAD",
+    "go run ./cmd/agentguard tests HEAD"
+  ],
+  "docs": [
+    "README.md",
+    "skills/agentguard/SKILL.md",
+    "docs/superpowers/specs/2026-12-15-doc-governance-design.md",
+    "docs/superpowers/plans/2026-12-15-doc-governance-plan.md",
+    "docs/superpowers/specs/2026-12-22-sync-gate-boundary-design.md"
+  ],
+  "tests": [
+    "cmd/agentguard/main_test.go",
+    "cmd/agentguard/tests_gate_test.go",
+    "cmd/agentguard/sync_test.go"
+  ],
+  "paths": [
+    "internal/graph/docs.go",
+    "cmd/agentguard/docs.go",
+    "cmd/agentguard/tests.go",
+    "cmd/agentguard/sync.go",
+    "docs/superpowers/"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/agentguard",
+    "docs",
+    "HEAD"
+  ]
+}

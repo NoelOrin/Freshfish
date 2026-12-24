@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,6 +56,7 @@ func TestUsageErrors(t *testing.T) {
 		{"no command", nil},
 		{"unknown command", []string{"bogus"}},
 		{"missing argument", []string{"show"}},
+		{"locate-many without paths", []string{"locate-many"}},
 		{"extra argument", []string{"index", "extra"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,6 +91,32 @@ func TestLocateExitCodes(t *testing.T) {
 	}
 }
 
+func TestLocateMany(t *testing.T) {
+	newGraph(t)
+	var out, stderr bytes.Buffer
+	args := []string{"locate-many", "cmd/ok/new.go", "internal/graph/graph.go", "cmd/ok/another.go"}
+	if code := run(args, &out, &stderr); code != 0 {
+		t.Fatalf("exit %d, %q, %q", code, out.String(), stderr.String())
+	}
+	var got map[string]*graph.Match
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"cmd/ok/new.go", "cmd/ok/another.go"} {
+		if got[p] == nil || got[p].Module != "module.ok" {
+			t.Fatalf("hit %q: %v", p, got)
+		}
+	}
+	if hit, ok := got["internal/graph/graph.go"]; !ok || hit != nil {
+		t.Fatalf("miss must be null: %v", got)
+	}
+	out.Reset()
+	stderr.Reset()
+	if code := run([]string{"locate-many", "../escape"}, &out, &stderr); code != 2 {
+		t.Fatalf("invalid path exit %d, stderr %q", code, stderr.String())
+	}
+}
+
 func TestCheckRejectsStaleIndex(t *testing.T) {
 	newGraph(t)
 	var out, stderr bytes.Buffer
@@ -119,8 +147,6 @@ func TestTriggerExitCodes(t *testing.T) {
 	}
 }
 
-// newGraph writes a minimal four-layer graph into a temp dir, chdirs into it and
-// stores the index generated from the declarations.
 func TestDocsUsage(t *testing.T) {
 	for _, args := range [][]string{{"docs"}, {"docs", "HEAD", "extra"}} {
 		var out, stderr bytes.Buffer
@@ -155,30 +181,79 @@ func newGitGraph(t *testing.T) {
 	}
 }
 
-// TestDocsViolations feeds change sets directly so the gate's verdict is covered
-// without building a repository per case.
-func TestDocsViolations(t *testing.T) {
+func confirmState(value bool) confirmFunc {
+	return func(context.Context, graph.Store, changeScope) (map[string]bool, error) {
+		return map[string]bool{"code.ok": value}, nil
+	}
+}
+
+// TestDocsReviewGate feeds change sets directly so the confirmation gate is
+// covered without building a repository per case.
+func TestDocsReviewGate(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		changed []string
-		want    int
 		out     string
+		want    int
 	}{
-		{"code-only", []string{"cmd/ok/new.go"}, 1, `"code":"code.ok"`},
-		{"synced", []string{"cmd/ok/new.go", "docs/ok.md"}, 0, `"violations":[]`},
-		{"doc-only", []string{"docs/ok.md"}, 0, `"violations":[]`},
-		{"space-path", []string{"cmd/ok/sp ace/new.go"}, 1, `"docs":["docs/ok.md"]`},
-		{"unowned", []string{"internal/x.go"}, 0, `"violations":[]`},
+		{"code-only", []string{"cmd/ok/new.go"}, `"confirmed":false`, 1},
+		{"code-and-doc", []string{"cmd/ok/new.go", "docs/ok.md"}, `"confirmed":false`, 1},
+		{"doc-only", []string{"docs/ok.md"}, `"reviews":[]`, 0},
+		{"test-only", []string{"cmd/ok/x_test.go"}, `"reviews":[]`, 0},
+		{"space-path", []string{"cmd/ok/sp ace/new.go"}, `"docs":["docs/ok.md"]`, 1},
+		{"unowned", []string{"internal/x.go"}, `"reviews":[]`, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			newGraph(t)
 			var out, stderr bytes.Buffer
 			code := runDocsWith(context.Background(), testStore(t), &out, &stderr, "HEAD",
-				func(context.Context, string) ([]string, error) { return tc.changed, nil })
+				func(context.Context, string) ([]string, error) { return tc.changed, nil }, confirmState(false))
 			if code != tc.want || !strings.Contains(out.String(), tc.out) {
 				t.Fatalf("exit %d, out %q, stderr %q", code, out.String(), stderr.String())
 			}
 		})
+	}
+}
+
+func TestDocsPassesAfterConfirm(t *testing.T) {
+	newGraph(t)
+	var out, stderr bytes.Buffer
+	code := runDocsWith(context.Background(), testStore(t), &out, &stderr, "HEAD",
+		func(context.Context, string) ([]string, error) { return []string{"cmd/ok/new.go"}, nil }, confirmState(true))
+	if code != 0 || !strings.Contains(out.String(), `"confirmed":true`) || stderr.Len() != 0 {
+		t.Fatalf("exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+	}
+}
+
+func TestDocsReviewIncludesDocNodeKnowledge(t *testing.T) {
+	newGraph(t)
+	node := `{"kind":"doc","summary":"docs for ok","owner":"owner-team","review":"when code changes","paths":["docs/ok.md"],"refs":["code.ok"]}`
+	if err := os.WriteFile(".agentguard/nodes/doc.ok.json", []byte(node), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	if code := run([]string{"index"}, &out, &stderr); code != 0 {
+		t.Fatalf("index: %d, %q", code, stderr.String())
+	}
+	if err := os.WriteFile(".agentguard/paths.json", out.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	stderr.Reset()
+	code := runDocsWith(context.Background(), testStore(t), &out, &stderr, "HEAD",
+		func(context.Context, string) ([]string, error) { return []string{"cmd/ok/new.go"}, nil }, confirmState(false))
+	if code != 1 {
+		t.Fatalf("exit %d: %q", code, stderr.String())
+	}
+	for _, want := range []string{`"id":"doc.ok"`, `"owner":"owner-team"`, `"review":"when code changes"`, `"id":"module.ok"`, `"changedFiles":["cmd/ok/new.go"]`} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %s in %q", want, out.String())
+		}
+	}
+	for _, want := range []string{"请复核对应文档", "owner=owner-team", "review=when code changes", "module module.ok", "agentguard confirm"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("missing reminder %s in %q", want, stderr.String())
+		}
 	}
 }
 
@@ -224,6 +299,8 @@ func testStore(t *testing.T) graph.Store {
 	return graph.Store{FS: dir.FS()}
 }
 
+// newGraph writes a minimal four-layer graph into a temp dir, chdirs into it and
+// stores the index generated from the declarations.
 func newGraph(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
@@ -232,11 +309,13 @@ func newGraph(t *testing.T) {
 		".agentguard/nodes/workflow.ok.json": `{"kind":"workflow","summary":"always passes","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.ok","pass":"passed","fail":"blocked"}}}`,
 		".agentguard/nodes/business.ok.json": `{"kind":"business","summary":"passing business","goal":"pass","accept":"passed","refs":["module.ok"]}`,
 		".agentguard/nodes/module.ok.json":   `{"kind":"module","summary":"passing module","duty":"pass","boundary":"nothing","refs":["code.ok"]}`,
-		".agentguard/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"],"docs":["docs/ok.md"]}`,
+		".agentguard/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"],"docs":["docs/ok.md"],"tests":["cmd/ok/x_test.go"]}`,
+		"docs/ok.md":                         "# ok\n",
+		"cmd/ok/x_test.go":                   "package ok\n",
 		".agentguard/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.no","pass":"passed","fail":"blocked"}}}`,
 		".agentguard/nodes/business.no.json": `{"kind":"business","summary":"blocking business","goal":"fail","accept":"failed","refs":["module.no"]}`,
 		".agentguard/nodes/module.no.json":   `{"kind":"module","summary":"blocking module","duty":"fail","boundary":"nothing","refs":["code.no"]}`,
-		".agentguard/nodes/code.no.json":     `{"kind":"code","summary":"failing command","entry":"false","verify":"always fails","paths":["cmd/no/"],"command":["false"]}`,
+		".agentguard/nodes/code.no.json":     `{"kind":"code","summary":"failing command","entry":"false","verify":"always fails","paths":["cmd/no/",".agentguard/","docs/"],"command":["false"]}`,
 	} {
 		file := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

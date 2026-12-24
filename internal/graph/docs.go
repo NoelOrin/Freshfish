@@ -5,13 +5,14 @@ import (
 	"strings"
 )
 
-// DocBindings returns the documentation paths declared by each code node.
-func (s Store) DocBindings() (map[string][]string, error) {
+// Bindings returns the documentation and test paths declared by each code node.
+// Both maps are built in one walk of nodes/ so every node file is parsed once.
+func (s Store) Bindings() (docs, tests map[string][]string, err error) {
 	entries, err := fs.ReadDir(s.FS, "nodes")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string][]string{}
+	docs, tests = map[string][]string{}, map[string][]string{}
 	for _, ent := range entries {
 		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".json") {
 			continue
@@ -19,11 +20,29 @@ func (s Store) DocBindings() (map[string][]string, error) {
 		id := strings.TrimSuffix(ent.Name(), ".json")
 		n, err := s.Node(id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if n.Kind == "code" && len(n.Docs) > 0 {
-			out[id] = n.Docs
+		if n.Kind != "code" {
+			continue
+		}
+		if len(n.Docs) > 0 {
+			docs[id] = n.Docs
+		}
+		if len(n.Tests) > 0 {
+			tests[id] = n.Tests
 		}
 	}
-	return out, nil
+	return docs, tests, nil
+}
+
+// DocBindings returns the documentation paths declared by each code node.
+func (s Store) DocBindings() (map[string][]string, error) {
+	docs, _, err := s.Bindings()
+	return docs, err
+}
+
+// TestBindings returns the test paths declared by each code node.
+func (s Store) TestBindings() (map[string][]string, error) {
+	_, tests, err := s.Bindings()
+	return tests, err
 }

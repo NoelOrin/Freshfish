@@ -6,7 +6,38 @@
       "business.validate-graph"
     ]
   },
+  ".github/workflows/build.yml": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  ".github/workflows/docs.yml": {
+    "code": "code.docs-site",
+    "module": "module.docs-site",
+    "business": [
+      "business.docs-site"
+    ]
+  },
+  ".gitignore": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
   "AGENTS.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.agentguard"
+    ]
+  },
+  "LICENSE": {
     "code": "code.cli",
     "module": "module.cli",
     "business": [
@@ -14,6 +45,26 @@
     ]
   },
   "README.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.agentguard"
+    ]
+  },
+  "app/docs/": {
+    "code": "code.docs-site",
+    "module": "module.docs-site",
+    "business": [
+      "business.docs-site"
+    ],
+    "docs": [
+      "doc.docs-site"
+    ]
+  },
+  "bin/agentguard.js": {
     "code": "code.cli",
     "module": "module.cli",
     "business": [
@@ -31,7 +82,63 @@
     "code": "code.docs",
     "module": "module.docs",
     "business": [
-      "business.docs-sync"
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "cmd/agentguard/gitcontext.go": {
+    "code": "code.git-workflow",
+    "module": "module.git-workflow",
+    "business": [
+      "business.git-workflow"
+    ]
+  },
+  "cmd/agentguard/lock.go": {
+    "code": "code.docs-lock",
+    "module": "module.docs-lock",
+    "business": [
+      "business.docs-lock"
+    ]
+  },
+  "cmd/agentguard/refs.go": {
+    "code": "code.docs-refs",
+    "module": "module.docs-refs",
+    "business": [
+      "business.docs-refs"
+    ]
+  },
+  "cmd/agentguard/sync.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "cmd/agentguard/tests.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "docs/superpowers/": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ],
+    "docs": [
+      "doc.docs-governance"
+    ]
+  },
+  "eval/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
     ]
   },
   "go.mod": {
@@ -52,10 +159,49 @@
     "code": "code.docs",
     "module": "module.docs",
     "business": [
-      "business.docs-sync"
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "lib/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "package-lock.json": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "package.json": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "scripts/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
     ]
   },
   "skills/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.agentguard"
+    ]
+  },
+  "test/": {
     "code": "code.cli",
     "module": "module.cli",
     "business": [

@@ -1,13 +1,16 @@
 package graph
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 )
 
 const IndexFile = "paths.json"
@@ -20,6 +23,7 @@ const (
 	maxTool      = 128
 )
 
+// Store reads node files concurrently during Build, so FS must be safe for concurrent use.
 type Store struct{ FS fs.FS }
 type Node struct {
 	Kind     string          `json:"kind"`
@@ -32,9 +36,12 @@ type Node struct {
 	Boundary string          `json:"boundary,omitempty"`
 	Entry    string          `json:"entry,omitempty"`
 	Verify   string          `json:"verify,omitempty"`
+	Owner    string          `json:"owner,omitempty"`
+	Review   string          `json:"review,omitempty"`
 	Body     string          `json:"body,omitempty"`
 	Tools    []string        `json:"tools,omitempty"`
 	Docs     []string        `json:"docs,omitempty"`
+	Tests    []string        `json:"tests,omitempty"`
 	Refs     []string        `json:"refs,omitempty"`
 	Paths    []string        `json:"paths,omitempty"`
 	Command  []string        `json:"command,omitempty"`
@@ -57,12 +64,14 @@ var layers = []struct {
 	{"business", []string{"goal", "accept"}},
 	{"module", []string{"duty", "boundary"}},
 	{"code", []string{"entry", "verify"}},
+	{"doc", []string{"owner", "review"}},
 }
 
 type Match struct {
 	Code     string   `json:"code"`
 	Module   string   `json:"module"`
-	Business []string `json:"business"`
+	Business []string `json:"business,omitempty"`
+	Docs     []string `json:"docs,omitempty"`
 }
 type Index map[string]Match
 
@@ -96,13 +105,13 @@ func read[T any](s Store, name string, limit int64) (T, error) {
 	if int64(len(b)) > limit {
 		return out, fmt.Errorf("%s: exceeds size limit", name)
 	}
-	d := json.NewDecoder(strings.NewReader(string(b)))
+	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	if !json.Valid(b) {
-		return out, fmt.Errorf("%s: invalid JSON", name)
-	}
 	if err = d.Decode(&out); err != nil {
 		return out, fmt.Errorf("%s: %w", name, err)
+	}
+	if rest := bytes.TrimSpace(b[d.InputOffset():]); len(rest) > 0 {
+		return out, fmt.Errorf("%s: trailing data", name)
 	}
 	return out, nil
 }
@@ -125,7 +134,7 @@ func (n Node) validate() error {
 	if strings.TrimSpace(n.Summary) == "" || len(n.Summary) > maxSummary {
 		return fmt.Errorf("add a nonempty summary (max %d bytes)", maxSummary)
 	}
-	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems || len(n.Command) > maxItems || len(n.Docs) > maxItems {
+	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems || len(n.Command) > maxItems || len(n.Docs) > maxItems || len(n.Tests) > maxItems {
 		return errors.New("too many entries")
 	}
 	for _, ref := range n.Refs {
@@ -145,6 +154,19 @@ func (n Node) validate() error {
 			return errors.New("duplicate doc path " + p)
 		}
 		seenDocs[p] = true
+	}
+	if len(n.Tests) != 0 && n.Kind != "code" {
+		return errors.New("tests belong to code nodes")
+	}
+	seenTests := map[string]bool{}
+	for _, p := range n.Tests {
+		if !RepoPath(p) {
+			return errors.New("invalid test path " + p)
+		}
+		if seenTests[p] {
+			return errors.New("duplicate test path " + p)
+		}
+		seenTests[p] = true
 	}
 	if len(n.Tools) != 0 && n.Kind != "code" {
 		return errors.New("tools belong to code nodes")
@@ -181,6 +203,15 @@ func (n Node) validate() error {
 				return fmt.Errorf("tool exceeds %d bytes", maxTool)
 			}
 		}
+	case "doc":
+		if len(n.Paths) == 0 || len(n.Refs) == 0 || len(n.Command)+len(n.Steps) != 0 || n.Start != "" {
+			return errors.New("doc requires paths and refs")
+		}
+		for _, p := range n.Paths {
+			if !RepoPath(strings.TrimSuffix(p, "/")) {
+				return errors.New("invalid path " + p)
+			}
+		}
 	default:
 		return errors.New("unknown kind")
 	}
@@ -205,6 +236,10 @@ func (n Node) field(name string) string {
 		return n.Entry
 	case "verify":
 		return n.Verify
+	case "owner":
+		return n.Owner
+	case "review":
+		return n.Review
 	}
 	return ""
 }
@@ -248,6 +283,9 @@ func (i Index) Locate(p string) (Match, bool) {
 		if m, ok := i[p+"/"]; ok {
 			return m, true
 		}
+		if m, ok := i[p]; ok {
+			return m, true
+		}
 		p = path.Dir(p)
 	}
 	return Match{}, false
@@ -257,19 +295,41 @@ func (s Store) Build() (Index, error) {
 	if e != nil {
 		return nil, e
 	}
-	nodes := map[string]Node{}
 	ids := []string{}
 	for _, ent := range entries {
 		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".json") {
 			continue
 		}
-		id := strings.TrimSuffix(ent.Name(), ".json")
-		n, e := s.Node(id)
-		if e != nil {
-			return nil, e
+		ids = append(ids, strings.TrimSuffix(ent.Name(), ".json"))
+	}
+	// 节点文件彼此独立，并发读取；结果按 id 顺序回收，保证首个错误确定。
+	type readResult struct {
+		node Node
+		err  error
+	}
+	results := make([]readResult, len(ids))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(ids)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				results[i].node, results[i].err = s.Node(ids[i])
+			}
+		}()
+	}
+	for i := range ids {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	nodes := make(map[string]Node, len(ids))
+	for i, id := range ids {
+		if results[i].err != nil {
+			return nil, results[i].err
 		}
-		nodes[id] = n
-		ids = append(ids, id)
+		nodes[id] = results[i].node
 	}
 	events, e := s.Events()
 	if e != nil {
@@ -309,6 +369,12 @@ func (s Store) Build() (Index, error) {
 				return nil, fmt.Errorf("%s: code %q already owned by %s", id, ref, prior)
 			}
 			modules[ref] = id
+		case "doc":
+			for _, ref := range n.Refs {
+				if nodes[ref].Kind != "code" {
+					return nil, fmt.Errorf("%s: expected code %q", id, ref)
+				}
+			}
 		}
 	}
 	output := Index{}
@@ -333,7 +399,48 @@ func (s Store) Build() (Index, error) {
 				return nil, fmt.Errorf("path %q claimed by %s and %s", key, old, id)
 			}
 			claimed[key] = id
-			output[p] = Match{id, mod, bs}
+			output[p] = Match{Code: id, Module: mod, Business: slices.Clone(bs)}
+		}
+	}
+	docOwners := map[string]string{}
+	for _, id := range ids {
+		n := nodes[id]
+		if n.Kind != "doc" {
+			continue
+		}
+		for _, p := range n.Paths {
+			if prior, ok := docOwners[p]; ok {
+				return nil, fmt.Errorf("doc path %q claimed by %s and %s", p, prior, id)
+			}
+			key := p
+			if _, ok := output[key]; !ok {
+				for q := p; q != "."; {
+					if _, ok := output[q]; ok {
+						key = q
+						break
+					}
+					if _, ok := output[q+"/"]; ok {
+						key = q + "/"
+						break
+					}
+					q = path.Dir(q)
+				}
+			}
+			m, ok := output[key]
+			if !ok {
+				return nil, fmt.Errorf("%s: doc path %q has no code owner", id, p)
+			}
+			docOwners[p] = id
+			if !slices.Contains(m.Docs, id) {
+				m.Docs = append(m.Docs, id)
+				output[key] = m
+			}
+		}
+	}
+	for p, m := range output {
+		if len(m.Docs) > 1 {
+			slices.Sort(m.Docs)
+			output[p] = m
 		}
 	}
 	return output, nil

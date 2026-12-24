@@ -1,0 +1,9 @@
+{
+  "kind": "module",
+  "summary": "维护独立文档站包与站点内容，不参与 CLI 实现。",
+  "duty": "负责 app/docs 的 VitePress 包结构、配置与内容页；站点内容以索引化方式指向仓库真实文件。",
+  "boundary": "不实现 CLI 功能、不改治理图结构、不复述代码逻辑；只呈现文档，治理定义仍是唯一来源。",
+  "refs": [
+    "code.docs-site"
+  ]
+}

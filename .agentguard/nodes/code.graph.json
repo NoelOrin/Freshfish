@@ -23,5 +23,8 @@
     "run",
     "./cmd/agentguard",
     "check"
+  ],
+  "tests": [
+    "internal/graph/graph_test.go"
   ]
 }

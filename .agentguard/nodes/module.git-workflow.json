@@ -1,0 +1,9 @@
+{
+  "kind": "module",
+  "summary": "维护 Git 访问唯一网关与变更集查询，隔离仓库配置与钩子。",
+  "duty": "实现 gitContext 固定工作树与 git 目录、屏蔽钩子与 fsmonitor、包装错误，并提供 merge-base、staged、文件全集与 HEAD 查询。",
+  "boundary": "不实现、不安装、不托管 Git hook；只读 git 状态，不承载门禁判定语义。",
+  "refs": [
+    "code.git-workflow"
+  ]
+}

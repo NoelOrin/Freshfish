@@ -1,0 +1,9 @@
+{
+  "kind": "business",
+  "summary": "确认 Git 协同：merge-base 变更集与 --staged 门禁入口。",
+  "goal": "让 docs/tests 门禁基于 merge-base 的变更集与 staged 变更集工作，并可由外部 hook 直接调用。",
+  "accept": "agentguard docs/tests <base> 使用 merge-base；--staged 只读 index；外部 hook 可按可选文档接入。",
+  "refs": [
+    "module.git-workflow"
+  ]
+}

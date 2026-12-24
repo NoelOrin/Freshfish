@@ -1,0 +1,29 @@
+{
+  "kind": "code",
+  "summary": "docs lock 确认记录的写入与校验。",
+  "entry": "cmd/agentguard/lock.go：runConfirm 写 .agentguard/docs.lock.json，runLock 比对 docStateDigest（paths+docs 文件摘要）。",
+  "verify": "agentguard lock 退出码 0 表示每个 docs 绑定的 code 节点都有摘要匹配的确认记录；1 表示缺失或摘要变化；2 用法或执行错误。agentguard confirm 重新确认当前状态。",
+  "tools": [
+    "go test ./...",
+    "go vet ./...",
+    "go run ./cmd/agentguard lock"
+  ],
+  "docs": [
+    "README.md",
+    "skills/agentguard/SKILL.md",
+    "app/docs/docs/guide/commands.md",
+    "app/docs/docs/guide/doc-gate.md"
+  ],
+  "paths": [
+    "cmd/agentguard/lock.go"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/agentguard",
+    "lock"
+  ],
+  "tests": [
+    "cmd/agentguard/lock_test.go"
+  ]
+}
