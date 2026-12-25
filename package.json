@@ -1,6 +1,6 @@
 {
   "name": "freshfish",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "description": "Repository governance graph CLI: locate ownership, show nodes, verify delivery gates.",
   "keywords": [
     "freshfish",
