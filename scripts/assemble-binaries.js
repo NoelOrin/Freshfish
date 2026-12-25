@@ -10,7 +10,7 @@ const DIST = path.join(ROOT, 'dist');
 /** Expected CI artifact filename for a target (see .github/workflows/build.yml). */
 function sourceName(target) {
   const [os, arch] = target.split('-');
-  return 'agentguard_' + os + '_' + arch + (os === 'windows' ? '.exe' : '');
+  return 'freshfish_' + os + '_' + arch + (os === 'windows' ? '.exe' : '');
 }
 
 function assemble() {

@@ -1,0 +1,29 @@
+{
+  "kind": "code",
+  "summary": "文档引用门禁命令与判定。",
+  "entry": "cmd/freshfish/refs.go 的 runRefs 取仓库文件集，runRefsWith 判定 docs 缺失、断链与无主路径；repoLinkTarget 解析链接。",
+  "verify": "freshfish refs 退出码 0 表示 docs 声明与文档链接均指向真实路径且无无主路径；1 列出问题；2 用法或执行错误。",
+  "tools": [
+    "go test ./...",
+    "go vet ./...",
+    "go run ./cmd/freshfish refs"
+  ],
+  "docs": [
+    "README.md",
+    "skills/freshfish/SKILL.md",
+    "app/docs/guide/commands.md",
+    "app/docs/guide/doc-gate.md"
+  ],
+  "paths": [
+    "cmd/freshfish/refs.go"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/freshfish",
+    "refs"
+  ],
+  "tests": [
+    "cmd/freshfish/refs_test.go"
+  ]
+}

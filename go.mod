@@ -1,3 +1,3 @@
-module agentguard
+module freshfish
 
 go 1.24.0

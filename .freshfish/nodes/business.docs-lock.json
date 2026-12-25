@@ -1,0 +1,9 @@
+{
+  "kind": "business",
+  "summary": "确认 docs 绑定有与当前状态一致的确认记录（commit + 摘要），不是只改过。",
+  "goal": "每个有 docs 绑定的 code 节点都有一份 commit + 摘要的确认记录，与当前代码和文档状态一致。",
+  "accept": "freshfish lock 退出码 0 即通过：.freshfish/docs.lock.json 中每个 code 节点的摘要匹配；缺失或摘要变化即退出 1 阻断。",
+  "refs": [
+    "module.docs-lock"
+  ]
+}

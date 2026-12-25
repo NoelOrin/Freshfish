@@ -6,6 +6,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 cd "$ROOT"
-BIN="$TMP/agentguard"
-go build -o "$BIN" ./cmd/agentguard
+BIN="$TMP/freshfish"
+go build -o "$BIN" ./cmd/freshfish
 exec go run ./eval scale -bin "$BIN" "$@"

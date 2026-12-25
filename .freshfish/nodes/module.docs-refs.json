@@ -1,0 +1,9 @@
+{
+  "kind": "module",
+  "summary": "维护文档引用门禁：校验 docs 声明存在性与 Markdown 链接的仓库路径，并报告无主路径。",
+  "duty": "实现 freshfish refs 的引用判定与报告：docs 声明路径必须存在，Markdown 中指向本仓的链接必须可解析，列出无 code 归属的路径。",
+  "boundary": "不校验文档语义是否正确，不做 AST 解析，不修改文档；只按文件存在性和治理图归属判定。",
+  "refs": [
+    "code.docs-refs"
+  ]
+}

@@ -1,9 +1,0 @@
-{
-  "kind": "business",
-  "summary": "确认代码变更同步更新绑定的测试文件，测试不再静默腐化。",
-  "goal": "每个 code 节点声明 tests，代码变更时至少一个绑定测试文件同变更集，测试文件本身的存在性由 refs 校验。",
-  "accept": "agentguard tests <base> 退出码 0 即通过：无缺少测试更新的 code 节点；退出码 1 列出需同步的 tests，任一存在即阻断。",
-  "refs": [
-    "module.docs"
-  ]
-}

@@ -1,9 +1,0 @@
-{
-  "kind": "business",
-  "summary": "对应代码变更时提醒 agent 复核文档，确认后才通过门控。",
-  "goal": "只要 code 节点覆盖的代码进入变更集，就给出绑定文档、doc 节点 owner/review 与模块 duty/boundary 提醒，未确认复核即阻断。",
-  "accept": "agentguard docs <base|--staged> 对未确认的代码变更退出 1 并输出提醒；agent 复核后运行 agentguard confirm，确认记录与当前状态摘要一致时退出 0。",
-  "refs": [
-    "module.docs"
-  ]
-}

@@ -1,0 +1,9 @@
+{
+  "kind": "business",
+  "summary": "确认文档站可构建且代码变更时绑定文档同步。",
+  "goal": "文档站作为独立包可本地开发与静态构建，覆盖定位、命令、治理模型、接入与文档门禁。",
+  "accept": "cd app/docs && pnpm build 成功产出静态站点；freshfish docs HEAD 退出码 0 且无违规即通过。",
+  "refs": [
+    "module.docs-site"
+  ]
+}

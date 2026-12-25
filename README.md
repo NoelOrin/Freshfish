@@ -1,183 +1,220 @@
-# AgentGuard
+# Freshfish
 
-AgentGuard 是一个独立 Go CLI（Go 1.24+）。它把仓库治理拆成四层：**业务编排 → 业务 → 模块 → 代码**。同一个编排定义既能触发执行，也能导出局部流图。不扫描源码或 AST。
+<p align="center">
+  <img src="app/docs/public/freshfish-logo.svg" alt="Freshfish" width="110">
+</p>
 
-## 项目定位
+<p align="center">
+  <b>EN:</b> A small CLI that answers three questions about a repo: <i>Who owns this file? Which docs should I re-check after a code change? Did all the pre-delivery checks pass?</i><br>
+  <b>中文：</b> 一个小命令行工具，只回答仓库里的三个问题：<i>这个文件归谁管？改完代码该复查哪些文档？交付前的检查都过了吗？</i>
+</p>
 
-AgentGuard 是**仓库治理门控 CLI**：把「谁负责这个文件、这个模块干什么、代码改了提醒谁复核什么文档、交付前跑什么门禁」写进仓库内的 `.agentguard/` 治理图（唯一来源），由 CLI 按图定位归属、提醒复核、判定通过与阻断。
+<p align="center">
+  <a href="https://github.com/NoelOrin/Freshfish/actions/workflows/build.yml"><img src="https://github.com/NoelOrin/Freshfish/actions/workflows/build.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/NoelOrin/Freshfish/actions/workflows/docs.yml"><img src="https://github.com/NoelOrin/Freshfish/actions/workflows/docs.yml/badge.svg" alt="Docs"></a>
+  <a href="https://www.npmjs.com/package/freshfish"><img src="https://img.shields.io/npm/v/freshfish" alt="npm version"></a>
+  <img src="https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go" alt="Go 1.24+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT license"></a>
+</p>
 
-它**不是** agent、不代替阅读文档内容、不做腐化评分、不扫描源码或 AST、不安装或托管 Git hook，也不依赖外部服务。对文档的角色是**门控提醒**：对应代码变更时给出绑定文档、doc 节点 `owner`/`review` 与模块职责，要求 agent 复核后运行 `confirm` 才放行；不判断文档内容是否正确，也不要求绑定文档必须改动。对外可通过 `skills/agentguard` 链入任意 Agent 运行时。
+<p align="center">
+  <a href="https://noelorin.github.io/Freshfish/">Docs / 文档站</a> · 
+  <a href="https://www.npmjs.com/package/freshfish">npm</a> · 
+  <a href="https://github.com/NoelOrin/Freshfish/releases">Releases / 下载</a> · 
+  <a href="https://github.com/NoelOrin/Freshfish/issues">Issues</a>
+</p>
 
-## 文档站
+*English comes first in every section; Chinese follows. / 每节先英文，后中文。*
 
-文档站是独立包，位于 `app/docs`（VitePress），集中呈现快速开始、命令参考、四层治理模型、下游接入与文档复核门控；内容以索引化方式指向本仓库的真实文件，治理定义仍是唯一来源。依赖的 pnpm 版本由 `app/docs/package.json` 的 `packageManager` 指定（需要 Node.js 22+），CI 的 pnpm/action-setup 从该文件读取并用 Node 22。
+## Contents / 目录
 
-```sh
-cd app/docs
-pnpm install
-pnpm dev       # 本地预览
-pnpm build     # 静态构建，产物在 docs/.vitepress/dist
-```
+- [What it does](#what-it-does) · 它到底解决什么
+- [Features](#features) · 能帮你做什么
+- [Install](#install) · 装一下
+- [Quick start](#quick-start) · 上手试试
+- [A day in the life](#a-day-in-the-life) · 改了代码之后
+- [How it works](#how-it-works) · 规则存在哪
+- [For AI agents](#for-ai-agents) · 给 AI Agent 用
+- [Go deeper](#go-deeper) · 想看更细的
+- [Node knowledge](#node-knowledge) · 节点知识
+- [Safety and robustness](#safety-and-robustness) · 安全与健壮性约定
+- [Branching](#branching) · 分支管理
+- [Releases](#releases) · 发布
+- [Contributing](#contributing) · 一起改
+- [License](#license) · 许可
 
-推送 `v*` 标签时 CI 会重新构建并部署文档站，使文档与版本同步；也可手动触发。包说明见 [app/docs/README.md](app/docs/README.md)。
+## What it does
 
-## 从路径或事件进入
+**EN:** In a repo worked on by people and AI agents, three things tend to get lost: who is responsible for a file, which docs went stale when code changed, and whether the final checks actually ran. Freshfish writes those answers into a small set of files inside the repo (`.freshfish/`) and gives you one `freshfish` command to ask them. Think of it as **a map plus a checklist**: the map says who owns what, the checklist says what has to be true before you ship.
 
-从仓库根目录运行：
+**中文：** 一个仓库里人和 AI 一起改，最容易丢三件事：这个文件谁负责、代码改了哪些文档没跟上、交付前的检查到底跑没跑。Freshfish 把这些答案写进仓库里的几份小文件（`.freshfish/`），你用一个 `freshfish` 命令就能查。可以理解成 **一张地图 + 一张清单**：地图告诉你谁管什么，清单告诉你放行前哪些条件必须成立。
 
-```sh
-go run ./cmd/agentguard locate internal/graph/workflow.go
-go run ./cmd/agentguard show module.graph
-go run ./cmd/agentguard events
-go run ./cmd/agentguard graph delivery.verify
-go run ./cmd/agentguard docs HEAD
-```
+## Features
 
-`locate` 只读路径索引：精确文件优先，其次是最深的目录前缀；新文件也能定位。返回代码、模块和引用该模块的业务 ID。`locate-many <path>...` 在一次进程里解析多个路径，返回以路径为键的对象，未命中的值为 `null`；agent/CI 批量定位时用它摊薄启动与解析成本。`show` 每次只读一个节点，按需用返回的引用继续下钻；`graph` 只导出指定事件对应的编排，不展开业务、模块或源码。未命中不会回退到全图扫描。
+| English | 中文 |
+|---|---|
+| **Ownership on demand** — point at any file (even a brand-new one) and get its module, responsibility, and boundaries. | **随查随知归属** —— 指任意文件（包括还没建的新文件），就能看到所属模块、负责什么、不碰什么。 |
+| **Docs review reminders** — on code changes, hands the related docs and their owners to you or your agent, and asks for a confirmation. | **文档复核提醒** —— 代码一改，就把相关文档和负责人摆到你或 Agent 面前，确认「我看过了」才放行。 |
+| **Checks that fit together** — test sync, doc links, confirmation record, and the full delivery gate all read the same map. | **互相咬合的检查** —— 测试同步、文档链接、确认记录、交付门禁读的都是同一张图。 |
+| **Ready for AI agents** — ships a skill that teaches agents to ask the map first instead of dumping the whole repo into context. | **为 AI Agent 准备好** —— 自带技能，让 Agent 先查地图，而不是把整个仓库塞进上下文。 |
+| **Small and self-contained** — one Go binary, no server, no Git hook installation, no source/AST scanning, no doc-quality scoring. | **小而独立** —— 单个 Go 程序，不连服务、不装 Git hook、不扫描源码或 AST、不给文档打分。 |
+| **Cross-platform** — prebuilt binaries for Linux, macOS, Windows on amd64 and arm64, published to npm and GitHub Releases. | **跨平台** —— Linux / macOS / Windows 的 amd64 与 arm64 预编译程序，发到 npm 和 GitHub Releases。 |
 
-## 性能评测
+## Install
 
-`eval/` 提供只读的性能基准，不参与治理编排也不进入 npm 包：`./eval/bench-cli.sh` 采集各 CLI 子命令的耗时分位数，`./eval/bench-scale.sh` 用合成图测 `locate`/`index`/`check` 的规模伸缩。用法见 [eval/README.md](eval/README.md)。
+**EN:** Easiest way — the npm package already includes the prebuilt binaries, so you don't need Go:
 
-## 文档复核门控
-
-code 节点用 `docs` 声明该范围覆盖的文档路径。只要对应代码改了，就要求 agent 顺着对应信息检查这些文档要不要改：
-
-```sh
-go run ./cmd/agentguard docs HEAD
-```
-
-命令以 `git merge-base <base> HEAD` 为基准取变更集（并合并未跟踪的新文件），按 `locate` 的归属规则比对；`--staged` 只读已 `git add` 的 index 变更。stdout 是给 agent 消费的 JSON：`{"base":"HEAD","changed":3,"reviews":[{"code":"code.docs","changedFiles":["cmd/agentguard/docs.go"],"docs":["README.md"],"docNodes":[{"id":"doc.agentguard","owner":"...","review":"..."}],"module":{"id":"module.docs","duty":"...","boundary":"..."},"confirmed":false}]}`；stderr 每个未确认的 code 输出对应文档、doc 节点 `owner`/`review`、模块 `duty`/`boundary` 提醒。退出码 `1` 表示有代码变更尚未确认复核、`0` 表示已全部确认、`2` 表示用法或 git 错误；不计算腐化程度，也不要求绑定文档必须改动。CI 把 `HEAD` 换成目标分支（例如 `origin/release`）。
-
-agent 收到提醒后，对每个 code 节点逐项核实 `docs` 绑定文档、`docNodes` 的 `owner`/`review` 与 `module` 的 `duty`/`boundary`，据此判断文档是否需要更新；需要就改，不需要就保留原样。复核完成后运行 `agentguard confirm`，写下的确认记录与当前状态摘要一致时门控才放行。行为约束见 [skills/agentguard/SKILL.md](skills/agentguard/SKILL.md) 与 AGENTS.md。
-
-`docs` 与 `tests` 共用 `cmd/agentguard/sync.go` 的变更集与非源码分类：被绑定的文档、被绑定的测试以及任意 `_test.go` 都不算源码变更；生成物 `.agentguard/docs.lock.json` 在 merge-base 与 `--staged` 两条路径都从变更集排除。
-
-## 测试同步门禁
-
-`tests` 字段只属于 `code` 节点，列出该范围覆盖的测试文件。改代码时若绑定测试没有任何一个进入同一变更集，`agentguard tests <base>` 退出 1；只改测试或只改文档不误报。`refs` 会校验声明的测试文件存在，`lock` 的摘要覆盖 paths 内全部文件（含测试）。
-
-## 文档引用门禁
-
-`agentguard refs` 检查文档指向的对象真实存在：`docs` 声明的每个文件必须存在，Markdown 中指向本仓库的链接必须可解析，没有 code 归属的路径会列在 `unowned`。退出码 `0` 无问题、`1` 有缺失、断链或无主路径、`2` 用法或执行错误。
-
-`delivery.verify` 的步骤是 `validate → docs → tests → refs → lock → test`。`docs` 步提醒复核并要求确认，`lock` 步校验同一份确认记录；GitHub pull_request 的 gate job 先用 PR base sha 调 `agentguard docs`，再跑 `trigger delivery.verify`。
-
-## 文档确认记录
-
-`agentguard confirm` 为每个有 docs 绑定的 code 节点写一条 `.agentguard/docs.lock.json` 记录：`commit` 是确认时的 HEAD，`digest` 按该节点的 paths 与 docs 文件内容算 sha256。`agentguard lock` 重新计算并比对，缺失或摘要变化退出 `1`，一致退出 `0`。
-
-`confirm` 只在 agent 顺着复核清单完成判断后手动运行，不进入门禁。
-
-## Git 协同
-
-`docs <base>` / `tests <base>` 的变更集从 `git merge-base <base> HEAD` 起算（不含 base 分支后来发生的无关变更）并合并未跟踪文件；`--staged` 只读 index，用于提交前检查。
-
-PR 的 `agentguard docs "$BASE_SHA"` 使用同一份门控：PR 若改动了代码，需把复核后 `agentguard confirm` 更新的 `.agentguard/docs.lock.json` 一并提交，否则退出 `1`。
-
-外部 hook 接入是可选参考，见 [app/docs/docs/guide/hooks.md](app/docs/docs/guide/hooks.md)：Git 原生 hook、pre-commit 框架等直接调用 `agentguard docs --staged` 与 `agentguard tests --staged`（只读 index，退出码即结果）；pre-push 可调 `agentguard trigger delivery.verify`。AgentGuard 不安装、不托管 `.git/hooks`，也不实现自己的 hook 机制。
-
-## 文档节点
-
-`doc` 是一等节点：`paths` 指向文档，`refs` 指回 code 节点，`owner` 说明谁负责，`review` 说明何时复核。`locate` 的结果会用 `docs` 列出相关 doc 节点 ID；`doc` 不参与业务编排链。
-
-## 外部 Agent 接入
-
-[skills/agentguard](skills/agentguard/SKILL.md) 是给外部 Agent 的技能：检测 `.agentguard/`、按 `locate → show → trigger` 的顺序工作、维护派生物。把它链进运行时的技能目录即可随会话激活：
+**中文：** 最省事的方式：npm 包已经带上预编译程序，不用装 Go：
 
 ```sh
-ln -s "$PWD/skills/agentguard" ~/.dsh/skills/agentguard   # 按实际运行时替换目录
+npm install -g freshfish
+freshfish --help
 ```
 
-## 安装
+**EN:** Or download a binary directly from [GitHub Releases](https://github.com/NoelOrin/Freshfish/releases). Working on this repo itself (Go 1.24+)? Use `go run ./cmd/freshfish` or build locally:
 
-npm 包携带预编译的各平台二进制，安装后直接提供 `agentguard` 命令：
+**中文：** 也可以直接从 [GitHub Releases](https://github.com/NoelOrin/Freshfish/releases) 下载对应平台的程序。在本仓库开发（Go 1.24+）？用 `go run ./cmd/freshfish`，或自己编译：
 
 ```sh
-npm install -g agentguard
-agentguard --help
+go build -o ~/bin/freshfish ./cmd/freshfish
 ```
 
-支持 Linux、macOS、Windows 的 amd64 与 arm64。启动器按 `process.platform` / `process.arch` 选择对应二进制，不支持的平台会以退出码 `2` 报错。若没有 Go 工具链，用 npm 包即可；本仓库开发仍用 `go run ./cmd/agentguard`。
+## Quick start
 
-发布时，tag `v*` 触发 CI 复用交叉编译产物组装 npm 包并发布；tag 版本号必须与 `package.json` 一致。
+**EN:** Run these from the repo root. Each command reads only the small piece it needs — it never dumps the whole map or scans your source code.
 
-### 从源码构建
+**中文：** 在仓库根目录运行。每条命令只读自己需要的那一小块，不会把整张图倒出来，也不扫描源码。
 
 ```sh
-go build -o ~/bin/agentguard ./cmd/agentguard
+freshfish locate cmd/freshfish/docs.go   # 这个文件归谁管？ / who owns this file?
+freshfish show module.docs               # 把这一块讲清楚 / explain this one piece
+freshfish docs HEAD                      # 我改的代码要复查哪些文档？ / which docs need a look?
+freshfish trigger delivery.verify        # 交付前的检查跑一遍 / run the full checklist
 ```
 
-若要把本地产物打进 npm 包，先交叉编译各平台二进制到 `dist/agentguard_<os>_<arch>[.exe]`，再运行 `npm run assemble:binaries`。
+**EN:** For example, `locate cmd/freshfish/docs.go` prints one line of JSON: `code.docs`, its module `module.docs`, and the flows that use it. You only need to remember three things: **locate tells you where to look, show reads one entry at a time, trigger runs the checks**. For many paths at once, use `locate-many <path>...`.
 
-## 定义与维护
+**中文：** 比如 `locate cmd/freshfish/docs.go` 只回一行 JSON：`code.docs`、所属模块 `module.docs`、以及会用到它的流程。记住三句话就够了：**locate 告诉你去哪看，show 一次看一条，trigger 跑检查**。要一次查很多路径就用 `locate-many <path>...`。
 
-图随项目存放在 `.agentguard/`，与代码一起纳入版本控制，不依赖外部服务或会话。JSON 是唯一可编辑的图定义；[交付编排图](.agentguard/delivery.verify.mmd)是从同一份定义生成的快照，不手改。
+## A day in the life
 
-- `.agentguard/events.json`：事件 → 业务编排 ID。
-- `.agentguard/nodes/<id>.json`：每个节点一个文件。结构字段描述连线与执行，知识字段描述这一层做事时必须知道的事。
-- `.agentguard/paths.json`：从节点声明生成的索引，不手改。改路径或引用后，从根目录重新生成：
+**EN:** This is the everyday flow — no surprises:
+
+**中文：** 日常就是这么四步，没什么意外：
+
+1. **EN:** You change some code. / **中文：** 你改了代码。
+2. **EN:** Run `freshfish docs HEAD` (or `freshfish docs --staged` before committing). It prints the docs tied to that code, who owns them, and what the module is responsible for. / **中文：** 跑 `freshfish docs HEAD`（提交前可跑 `freshfish docs --staged`）。它会列出对应的文档、文档负责人，以及这块代码的职责。
+3. **EN:** Open those docs and decide: update them if they no longer match, leave them alone if they don't need changes. Then run `freshfish confirm` to say "checked". / **中文：** 打开这些文档看一眼：对不上就改，不用改就保持原样；然后跑 `freshfish confirm`，记下「我看过了」。
+4. **EN:** Before delivery, run `freshfish trigger delivery.verify`. It checks the map, reminds about docs, checks that tests were updated alongside code, checks doc links and the confirmation record, then runs Go tests. / **中文：** 交付前跑 `freshfish trigger delivery.verify`：检查地图、提醒文档复核、看测试有没有跟着改、看文档链接和确认记录，最后跑 Go 测试。
+
+**EN:** The key point: **it does not force you to edit docs — it just makes sure you don't forget to look.** If you changed code, commit the updated confirmation file (`.freshfish/docs.lock.json`) with it, otherwise the check in CI will stop you.
+
+**中文：** 重点就一句：**它不逼你改文档，只确保你没忘看。** 改了代码就把更新后的确认文件（`.freshfish/docs.lock.json`）一起提交，否则 CI 里的检查会拦住。
+
+## How it works
+
+**EN:** Everything lives in `.freshfish/` right next to the code, so it is versioned with the repo and needs no server. The four layers are just a chain of questions: an **event** ("deliver this") points to **steps**, each step is a **check**, and each check points to the **code** it covers plus the docs and tests that go with it. `freshfish check` validates the whole map without running anything.
+
+**中文：** 全部放在代码旁边的 `.freshfish/` 里，跟着仓库一起进版本库，不需要任何服务器。四层其实就是一条问题链：**事件**（「要交付了」）指向**步骤**，每一步是一项**检查**，每项检查写着覆盖哪些**代码**、配套哪些文档和测试。`freshfish check` 只体检整张图，不执行任何动作。
+
+**EN:** JSON definitions are the only files you edit. `.freshfish/paths.json` (path index) and `.freshfish/delivery.verify.mmd` (diagram) are generated from them — never edit by hand. If a module's job changes, update that module's note in `.freshfish/nodes/` along with the code.
+
+**中文：** 只有 JSON 定义需要手改；`.freshfish/paths.json`（路径索引）和 `.freshfish/delivery.verify.mmd`（流程图）都是生成的，别手动改。模块的职责变了，就顺手在 `.freshfish/nodes/` 里把该模块的说明一起改掉。
+
+## For AI agents
+
+**EN:** [skills/freshfish/SKILL.md](skills/freshfish/SKILL.md) is a ready-made skill for external agents: spot `.freshfish/`, look up ownership with `locate`, read one node at a time with `show`, and run `trigger` before finishing. Link it into your runtime's skill directory:
+
+**中文：** [skills/freshfish/SKILL.md](skills/freshfish/SKILL.md) 是给外部 Agent 用的技能：发现 `.freshfish/` 后，用 `locate` 查归属、用 `show` 一次读一条、收尾前跑 `trigger`。把它链进运行时的技能目录即可：
 
 ```sh
-go run ./cmd/agentguard index > .agentguard/paths.json.tmp && mv .agentguard/paths.json.tmp .agentguard/paths.json
+ln -s "$PWD/skills/freshfish" ~/.dsh/skills/freshfish   # 按实际运行时替换目录 / adjust for your runtime
 ```
 
-修改交付编排后，用下面的命令刷新快照；项目测试会检查快照是否缺失或过期：
+## Go deeper
 
-```sh
-go run ./cmd/agentguard graph delivery.verify > .agentguard/delivery.verify.mmd.tmp && mv .agentguard/delivery.verify.mmd.tmp .agentguard/delivery.verify.mmd
-```
+| English | 中文 |
+|---|---|
+| [All commands](app/docs/guide/commands.md) · [Docs review gate](app/docs/guide/doc-gate.md) · [Four-layer model](app/docs/guide/governance.md) | [全部命令](app/docs/guide/commands.md) · [文档复核门控](app/docs/guide/doc-gate.md) · [四层模型](app/docs/guide/governance.md) |
+| [Optional Git hooks](app/docs/guide/hooks.md) · [Docs site source](app/docs/README.md) · [Benchmarks](eval/README.md) | [可选 Git hook 接入](app/docs/guide/hooks.md) · [文档站](app/docs/README.md) · [性能评测](eval/README.md) |
 
-改动模块的 Agent 自己更新该模块节点的 `duty`、`boundary` 并同步 `summary`，无需人工补填。`check` 是显式的全图校验：检查类型、断链、路径归属冲突、缺知识字段和索引过期，不执行动作。
+**EN:** The [docs site](https://noelorin.github.io/Freshfish/) is rebuilt and deployed when a release tag `vX.Y.Z` is pushed; RC tags do not update it.
 
-## 节点知识
+**中文：** 推送正式版 `vX.Y.Z` 标签时 CI 会重建并部署[文档站](https://noelorin.github.io/Freshfish/)；RC 标签不更新。
 
-每层都要带本层的知识字段，缺了会被 `check` 和 `show` 直接拒绝，不留兼容层：
+<a id="节点知识"></a>
 
-| 层 | 结构字段 | 知识字段（必填，各 512 字节内） |
+## Node knowledge
+
+**EN:** Every node has to say two things: how it connects to other nodes, and what someone working on it must know. The "knowledge" fields below are required — `check` and `show` reject a node that is missing them. `summary` is the one-line takeaway shown by `locate` / `graph` / `trigger`; `body` is optional for longer notes.
+
+**中文：** 每个节点都要交代两件事：它和谁相连，以及动手时必须知道什么。下面这些「知识字段」是必填的，缺了 `check` 和 `show` 会直接拒绝。`summary` 是 `locate` / `graph` / `trigger` 里展示的一句话结论；`body` 可选，用来放更长的说明。
+
+| Layer / 层 | What it must state / 必须写清楚 |
+|---|---|
+| `workflow` | When to run, and what pass / block means · `trigger`, `gate`（何时跑；怎样算通过、怎样算拦住） |
+| `business` | What this check is for, and how to know it succeeded · `goal`, `accept`（想达成什么；怎样算做到） |
+| `module` | What it owns, and what it must not touch · `duty`, `boundary`（负责什么；不负责什么） |
+| `code` | Where to start reading, and what the check decides · `entry`, `verify`（从哪读起；命令在判定什么） |
+| `doc` | Who owns the doc, and when to re-check it · `owner`, `review`（谁负责；何时复核） |
+
+<a id="安全与健壮性约定"></a>
+
+## Safety and robustness
+
+**EN:** These rules are enforced by code; anyone changing the implementation should keep them. / **中文：** 这些规则由代码强制执行，改动实现时不要破坏：
+
+| English | 中文 |
+|---|---|
+| Links in docs are checked against the repo; path traversal, absolute paths, and cross-repo links are refused. | 文档里的链接只按本仓库解析，拒绝路径穿越、绝对路径和跨仓库链接。 |
+| The "I checked" record is written atomically, and any change to the files it covers invalidates it. | 「我看过了」的确认记录原子写入；覆盖的文件一变，记录就失效，需要重新确认。 |
+| `trigger` only runs a short allowlist of commands, never through a shell, and only on trusted repos. | `trigger` 只执行白名单内的命令、不经 shell，且只对可信仓库运行。 |
+| All Git calls go through one isolated boundary, so repo hooks and config can't interfere with read-only checks; pure map commands don't call Git at all. | 所有 Git 调用走同一个隔离入口，仓库里的钩子和配置影响不了只读检查；纯查图命令完全不调用 Git。 |
+| Untrusted PRs in CI never run the delivery gate; the base branch name is passed safely via `env`. | CI 中不可信 PR 不执行交付门禁；base 分支名通过 `env` 安全传入，不拼进 shell。 |
+| The launcher forwards Ctrl-C / termination signals to the child and preserves the exit status. | 启动器把 Ctrl-C / 终止信号转发给子进程，并保留退出码。 |
+
+**EN:** Implementation details (file by file): `cmd/freshfish/refs.go`, `cmd/freshfish/lock.go`, `cmd/freshfish/main.go`, `cmd/freshfish/gitcontext.go`, `internal/graph/graph.go`, `bin/freshfish.js`.
+
+**中文：** 按文件查看实现：`cmd/freshfish/refs.go`、`cmd/freshfish/lock.go`、`cmd/freshfish/main.go`、`cmd/freshfish/gitcontext.go`、`internal/graph/graph.go`、`bin/freshfish.js`。
+
+<a id="分支管理"></a>
+
+## Branching
+
+**EN:** Three levels, longest-lived first. `release` is the only permanent trunk — there is no `main`. / **中文：** 三个层级，从长命到短命。`release` 是唯一固定主干，没有 `main`。
+
+| Branch / 分支 | English | 中文 |
 |---|---|---|
-| `workflow` | `start` `steps` | `trigger` 何时该跑 · `gate` 通过与阻断的含义 |
-| `business` | `refs` | `goal` 达成什么 · `accept` 怎样算做到 |
-| `module` | `refs` | `duty` 负责什么 · `boundary` 不负责什么、改动禁区 |
-| `code` | `paths` `command` `tools` `docs` `tests` | `entry` 从哪读起 · `verify` 该 command 在判定什么 |
-| `doc` | `paths` `refs` | `owner` 谁负责 · `review` 何时复核 |
+| `release` | Fixed, long-lived. Always releasable; takes merges from `dev-MMDD` and small `feature/*`, no direct commits. | 固定、长期。始终可发布；只接 `dev-MMDD` 和小改动 `feature/*` 的合并，不直接提交。 |
+| `dev-MMDD` (e.g. `dev-1215`) | A stage's integration branch (one to several weeks), carrying several `feature/*`; merged back to `release` and deleted when the stage ends. | 某阶段的集成分支（一到数周），承载多个 `feature/*`；阶段结束合并回 `release` 并删除。 |
+| `feature/*` (e.g. `feature/docs-gate`) | Short-lived (1–2 days) one-change branch off `dev-MMDD` or `release`; deleted after merge. | 短命（一两个工作日）的单一改动分支，从 `dev-MMDD` 或 `release` 切出，合并后即删。 |
 
-`summary` 是压成一行的结论，供 `locate`、`graph`、`trigger` 展示；知识字段是展开的判据，两者不重复同一件事。`body` 可选，放长尾知识，4096 字节内。以 `/` 结尾的路径表示目录。
+**EN:** Flow: `feature/* → dev-MMDD → release → tag vX.Y.Z[-rc.N] → Release`. Small `feature/*` changes can go straight to `release`. `release` is the protected default branch.
 
-## 验证与工具提示
+**中文：** 流向：`feature/* → dev-MMDD → release → tag vX.Y.Z[-rc.N] → Release`。小改动 `feature/*` 可直接合 `release`。`release` 是受保护的默认分支；其他分支按需创建、用完删除。
 
-验证分两处表达：`command` 是门禁实际执行的命令，`verify` 说明它判定什么。`tools` 只提示该范围还能用哪些外部验证工具——写通用命令行，不绑定具体执行者。治理图不做测试实现，只判定结果并给出工具线索，真正的验证由外部工具完成。
+## Releases
 
-`tools` 仅 `code` 节点可声明，最多 32 项，每项非空且不超过 128 字节；其他层声明会被拒绝。
+**EN:** Tag `vX.Y.Z` or `vX.Y.Z-rc.N` on `release` to trigger CI: it assembles and publishes the npm package and uploads binaries to GitHub Releases. The version must match [package.json](package.json) (see [scripts/release-meta.js](scripts/release-meta.js)). Stable versions go to npm `latest`; RCs go to the `rc` tag (`npm install freshfish@rc`) and are marked as GitHub prereleases.
 
-## 触发交付验证
+**中文：** 在 `release` 上切 `vX.Y.Z` 或 `vX.Y.Z-rc.N` 标签触发 CI：组装并发布 npm 包，同时把各平台二进制传到 GitHub Releases。版本号要与 [package.json](package.json) 一致（见 [scripts/release-meta.js](scripts/release-meta.js)）。正式版发到 `latest`；RC 发到 `rc` 标签（`npm install freshfish@rc`），并在 GitHub 标为 prerelease。
+
+## Contributing
+
+**EN:** Issues and pull requests are welcome. Before opening a PR, read [AGENTS.md](AGENTS.md) and run the same checks CI runs:
+
+**中文：** 欢迎提 Issue 和 PR。提交前请先读 [AGENTS.md](AGENTS.md)，并跑一遍 CI 用的检查：
 
 ```sh
-go run ./cmd/agentguard trigger delivery.verify
+freshfish docs --staged
+freshfish tests --staged
+freshfish trigger delivery.verify
 ```
 
-本仓库的交付编排依次走 `validate → docs → tests → refs → lock → test`：先检查图定义与索引，再提醒复核代码变更对应的文档、检查测试同步与文档引用、检查确认记录，最后运行 Go 测试；触发器只解析实际执行到的业务分支。Git hook 或 CI 可以调用同一入口；AgentGuard 不安装、不托管 `.git/hooks`，由外部 hook 直接调用。`trigger` 会执行仓库声明的命令，只对可信仓库运行；无需 shell。使用构建后的二进制时，退出码 `0` 表示成功、`1` 表示流程阻断或路径未命中、`2` 表示用法或配置/执行错误。
+**EN:** If you touch code that is bound to docs, update those docs (or confirm they don't need changes) and include `.freshfish/docs.lock.json` in the PR. See [Branching](#branching) for where to branch from.
 
-## 安全与健壮性约定
+**中文：** 如果改了绑定文档的代码，记得同步文档（或确认无需改动），并把 `.freshfish/docs.lock.json` 一起放进 PR。从哪个分支切出来看 [Branching / 分支管理](#branching)。
 
-以下行为由代码强制执行，改动时保持这些不变量（实现见对应文件）：
+## License
 
-- `cmd/agentguard/refs.go`：Markdown 链接经 `repoLinkTarget` 解析，绝对路径、含 `..` 段、外部仓库与 Windows 风格路径穿越一律拒绝；站点根链接（如 `/guide/hooks`）按 `app/docs/docs` 解析并补 `.md`。
-- `cmd/agentguard/lock.go`：确认记录以同目录临时文件 + `os.Rename` 原子写入，拒绝非 v1 版本；被删除的绑定文件按摘要变化处理，不硬失败。
-- `cmd/agentguard/main.go`：`trigger` 只执行 allowlist 内的可执行文件（`go`/`true`/`false`），信号唤醒的子进程不被当作普通业务失败。
-- `cmd/agentguard/gitcontext.go`：全部 git 调用集中到一个边界；每次解析仓库根与 git 目录后固定 `--git-dir` / `--work-tree`，并带 `-c core.hooksPath=/dev/null`、`-c core.fsmonitor=false`、`-c core.quotePath=false` 与 `GIT_OPTIONAL_LOCKS=0`，仓库内配置与钩子不能影响只读门禁；错误统一包装为可读文本且不泄漏原始 `fatal:`，非 git 目录的门禁退出 `2`。纯图命令不触发任何 git 调用。生成物 `.agentguard/docs.lock.json` 在 merge-base 与 `--staged` 变更集中都被排除，避免 `confirm` 单独触发门禁误报。
-- `internal/graph/graph.go`：`Locate` 兼容无尾斜杠的目录路径，`Business` 用 `omitempty` 且按节点克隆以避免别名共享。
-- `bin/agentguard.js`：启动器转发 SIGINT/SIGTERM 给子进程，退出码与信号按 128+signal 传播，错误输出先 flush 再设 `exitCode`。
-- CI：PR 的不可信 checkout 不执行 `trigger delivery.verify`，docs 门禁的 base sha 通过 `env` 传入而非直接拼进 shell。
-
-## 分支管理
-
-三个层级，生命周期从长到短。`release` 是唯一固定主干分支，没有 `main`：
-
-| 分支 | 命名 | 生命周期 | 职责 |
-|---|---|---|---|
-| `release` | 固定 | 长期 | 始终可发布的唯一主干；只接 `dev-MMDD` 与小改动 `feature/*` 的合并，不直接提交 |
-| `dev-MMDD` | `dev-1215` | 中短期（一到数周） | 该阶段的集成分支，承载多个 `feature/*`；阶段结束合并回 `release` 并删除 |
-| `feature/*` | `feature/docs-gate` | 短命（一两个工作日） | 从 `dev-MMDD` 或 `release` 切出，单一改动，合并后即删 |
-
-流向：`feature/* → dev-MMDD → release → tag v* → Release`。小改动 `feature/*` 可直接合 `release`。`release` 是默认分支且受保护；`dev-MMDD` 与 `feature/*` 按需创建，用完删除。
+MIT — see [LICENSE](LICENSE). / **中文：** MIT，见 [LICENSE](LICENSE)。

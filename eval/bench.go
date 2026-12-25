@@ -1,4 +1,4 @@
-// Command bench measures agentguard CLI latency and graph-scale behavior.
+// Command bench measures freshfish CLI latency and graph-scale behavior.
 // Development-only evaluation tool; see eval/README.md.
 package main
 
@@ -55,7 +55,7 @@ func usage() {
 
 func runCLI(args []string) error {
 	fs := flag.NewFlagSet("cli", flag.ExitOnError)
-	bin := fs.String("bin", "", "path to a built agentguard binary (required)")
+	bin := fs.String("bin", "", "path to a built freshfish binary (required)")
 	runs := fs.Int("runs", 30, "measured iterations per command")
 	warmup := fs.Int("warmup", 3, "warm-up iterations per command")
 	csv := fs.Bool("csv", false, "emit CSV instead of a table")
@@ -76,7 +76,7 @@ func runCLI(args []string) error {
 		{"events", []string{"events"}},
 		{"show", []string{"show", "module.graph"}},
 		{"locate", []string{"locate", "internal/graph/graph.go"}},
-		{"locate-many", []string{"locate-many", "cmd/agentguard/main.go", "internal/graph/graph.go", "README.md", "go.mod"}},
+		{"locate-many", []string{"locate-many", "cmd/freshfish/main.go", "internal/graph/graph.go", "README.md", "go.mod"}},
 		{"index", []string{"index"}},
 		{"check", []string{"check"}},
 		{"graph", []string{"graph", "delivery.verify"}},
@@ -99,7 +99,7 @@ func runCLI(args []string) error {
 
 func runScale(args []string) error {
 	fs := flag.NewFlagSet("scale", flag.ExitOnError)
-	bin := fs.String("bin", "", "path to a built agentguard binary (required)")
+	bin := fs.String("bin", "", "path to a built freshfish binary (required)")
 	sizes := fs.String("sizes", "10,50,200", "comma-separated node counts")
 	runs := fs.Int("runs", 20, "measured iterations per command")
 	warmup := fs.Int("warmup", 2, "warm-up iterations per command")
@@ -114,7 +114,7 @@ func runScale(args []string) error {
 	if err != nil {
 		return err
 	}
-	root, err := os.MkdirTemp("", "agentguard-bench-")
+	root, err := os.MkdirTemp("", "freshfish-bench-")
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func parseSizes(s string) ([]int, error) {
 // with the binary under test, so the index format stays authoritative.
 func genGraph(root string, n int, bin string) (string, error) {
 	dir := filepath.Join(root, fmt.Sprintf("n%d", n))
-	guard := filepath.Join(dir, ".agentguard")
+	guard := filepath.Join(dir, ".freshfish")
 	if err := os.MkdirAll(filepath.Join(guard, "nodes"), 0o755); err != nil {
 		return "", err
 	}

@@ -1,0 +1,211 @@
+{
+  ".freshfish/": {
+    "code": "code.graph",
+    "module": "module.graph",
+    "business": [
+      "business.validate-graph"
+    ]
+  },
+  ".github/workflows/build.yml": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  ".github/workflows/docs.yml": {
+    "code": "code.docs-site",
+    "module": "module.docs-site",
+    "business": [
+      "business.docs-site"
+    ]
+  },
+  ".gitignore": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "AGENTS.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.freshfish"
+    ]
+  },
+  "LICENSE": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "README.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.freshfish"
+    ]
+  },
+  "app/docs/": {
+    "code": "code.docs-site",
+    "module": "module.docs-site",
+    "business": [
+      "business.docs-site"
+    ],
+    "docs": [
+      "doc.docs-site"
+    ]
+  },
+  "bin/freshfish.js": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "cmd/freshfish/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "cmd/freshfish/docs.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "cmd/freshfish/gitcontext.go": {
+    "code": "code.git-workflow",
+    "module": "module.git-workflow",
+    "business": [
+      "business.git-workflow"
+    ]
+  },
+  "cmd/freshfish/lock.go": {
+    "code": "code.docs-lock",
+    "module": "module.docs-lock",
+    "business": [
+      "business.docs-lock"
+    ]
+  },
+  "cmd/freshfish/refs.go": {
+    "code": "code.docs-refs",
+    "module": "module.docs-refs",
+    "business": [
+      "business.docs-refs"
+    ]
+  },
+  "cmd/freshfish/sync.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "cmd/freshfish/tests.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "docs/superpowers/": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ],
+    "docs": [
+      "doc.docs-governance"
+    ]
+  },
+  "eval/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "go.mod": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "internal/graph/": {
+    "code": "code.graph",
+    "module": "module.graph",
+    "business": [
+      "business.validate-graph"
+    ]
+  },
+  "internal/graph/docs.go": {
+    "code": "code.docs",
+    "module": "module.docs",
+    "business": [
+      "business.docs-sync",
+      "business.docs-tests"
+    ]
+  },
+  "lib/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "package-lock.json": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "package.json": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "scripts/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
+  "skills/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.freshfish"
+    ]
+  },
+  "test/": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  }
+}

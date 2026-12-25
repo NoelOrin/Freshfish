@@ -1,0 +1,29 @@
+{
+  "kind": "code",
+  "summary": "docs lock 确认记录的写入与校验。",
+  "entry": "cmd/freshfish/lock.go：runConfirm 写 .freshfish/docs.lock.json，runLock 比对 docStateDigest（paths+docs 文件摘要）。",
+  "verify": "freshfish lock 退出码 0 表示每个 docs 绑定的 code 节点都有摘要匹配的确认记录；1 表示缺失或摘要变化；2 用法或执行错误。freshfish confirm 重新确认当前状态。",
+  "tools": [
+    "go test ./...",
+    "go vet ./...",
+    "go run ./cmd/freshfish lock"
+  ],
+  "docs": [
+    "README.md",
+    "skills/freshfish/SKILL.md",
+    "app/docs/guide/commands.md",
+    "app/docs/guide/doc-gate.md"
+  ],
+  "paths": [
+    "cmd/freshfish/lock.go"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/freshfish",
+    "lock"
+  ],
+  "tests": [
+    "cmd/freshfish/lock_test.go"
+  ]
+}

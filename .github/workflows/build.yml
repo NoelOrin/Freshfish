@@ -23,10 +23,10 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: go run ./cmd/agentguard docs "$BASE_SHA"
+        run: go run ./cmd/freshfish docs "$BASE_SHA"
       - name: Delivery verify
         if: github.event_name != 'pull_request'
-        run: go run ./cmd/agentguard trigger delivery.verify
+        run: go run ./cmd/freshfish trigger delivery.verify
 
   build:
     needs: test
@@ -54,21 +54,24 @@ jobs:
           [ "$GOOS" = windows ] && ext=".exe"
           mkdir -p dist
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
-            -o "dist/agentguard_${GOOS}_${GOARCH}${ext}" ./cmd/agentguard
+            -o "dist/freshfish_${GOOS}_${GOARCH}${ext}" ./cmd/freshfish
       - uses: actions/upload-artifact@v4
         with:
-          name: agentguard-${{ matrix.os }}-${{ matrix.arch }}
+          name: freshfish-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/
 
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
+    environment: npm
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       # Checkout first so a later artifact download can populate dist/ at the root.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -79,14 +82,18 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Verify tag matches package version
+      - name: Verify tag belongs to release branch
         run: |
-          tag="${GITHUB_REF_NAME#v}"
-          pkg="$(node -p "require('./package.json').version")"
-          if [ "$tag" != "$pkg" ]; then
-            echo "tag v$tag != package.json version $pkg" >&2
+          git fetch origin release
+          tag_sha="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "$tag_sha" origin/release; then
+            echo "tag $GITHUB_REF_NAME is not on origin/release; publish blocked" >&2
             exit 1
           fi
+
+      - name: Resolve release metadata
+        id: meta
+        run: node scripts/release-meta.js "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
       - name: Install
         run: npm ci
       - name: Assemble binaries
@@ -99,7 +106,9 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
       - name: Publish to npm
-        run: npm publish --access public
+        run: npm publish --access public --tag "$NPM_TAG"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TAG: ${{ steps.meta.outputs.npm_tag }}

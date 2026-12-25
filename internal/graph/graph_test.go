@@ -204,6 +204,10 @@ func TestValidateDocNode(t *testing.T) {
 	if err := ok.validate(); err != nil {
 		t.Fatalf("doc node: %v", err)
 	}
+	ok.Owner = "Freshfish 维护者"
+	if err := ok.validate(); err != nil {
+		t.Fatalf("localized owner: %v", err)
+	}
 	for _, tc := range []struct {
 		name   string
 		mutate func(*Node)

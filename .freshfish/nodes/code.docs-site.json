@@ -1,0 +1,26 @@
+{
+  "kind": "code",
+  "summary": "独立 VitePress 文档站包与站点内容；治理定义仍是 SSOT。",
+  "entry": "app/docs/.vitepress/config.mts 配置导航与侧栏；app/docs/ 下 Markdown 为内容页，指向 README.md、AGENTS.md、skills/ 与 .freshfish/ 的真实定义；app/docs/README.md 说明本地启动。",
+  "verify": "cd app/docs && pnpm install && pnpm build 成功产出静态站点；freshfish docs HEAD 确认绑定文档已同步。",
+  "tools": [
+    "pnpm --dir app/docs install",
+    "pnpm --dir app/docs build",
+    "go run ./cmd/freshfish docs HEAD"
+  ],
+  "paths": [
+    "app/docs/",
+    ".github/workflows/docs.yml"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/freshfish",
+    "docs",
+    "HEAD"
+  ],
+  "docs": [
+    "app/docs/README.md",
+    "README.md"
+  ]
+}

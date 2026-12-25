@@ -8,9 +8,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { resolveTarget, binaryPath, TARGETS } = require('../lib/target');
 const { sourceName } = require('../scripts/assemble-binaries');
-const { main } = require('../bin/agentguard.js');
+const { main } = require('../bin/freshfish.js');
 
-const CLI = path.join(__dirname, '..', 'bin', 'agentguard.js');
+const CLI = path.join(__dirname, '..', 'bin', 'freshfish.js');
 
 // Drive main() in a fresh Node process with injected reporters: process.exit/kill
 // can never take down the test runner, and every side effect is observable.
@@ -46,7 +46,7 @@ function runMain(deps = {}) {
 }
 
 function withTempDir(fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentguard-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'freshfish-test-'));
   try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -74,15 +74,15 @@ test('resolveTarget rejects unsupported platform or arch', () => {
 });
 
 test('binaryPath uses .exe only on windows', () => {
-  assert.equal(binaryPath('linux-amd64'), 'bin/targets/linux-amd64/agentguard');
-  assert.equal(binaryPath('windows-amd64'), 'bin/targets/windows-amd64/agentguard.exe');
+  assert.equal(binaryPath('linux-amd64'), 'bin/targets/linux-amd64/freshfish');
+  assert.equal(binaryPath('windows-amd64'), 'bin/targets/windows-amd64/freshfish.exe');
 });
 
 test('every target has a matching CI source filename', () => {
   for (const target of TARGETS) {
     const [os, arch] = target.split('-');
     const name = sourceName(target);
-    assert.ok(name.startsWith('agentguard_' + os + '_' + arch));
+    assert.ok(name.startsWith('freshfish_' + os + '_' + arch));
     assert.equal(name.endsWith('.exe'), os === 'windows');
   }
 });
@@ -90,7 +90,7 @@ test('every target has a matching CI source filename', () => {
 test('main reports unsupported platform with exit code 2 and never spawns', () => {
   const r = runMain({ platform: 'freebsd', arch: 'x64' });
   assert.deepEqual(r.seen, [
-    ['write', 'agentguard: unsupported platform freebsd x64\n'],
+    ['write', 'freshfish: unsupported platform freebsd x64\n'],
     ['code', 2],
   ]);
 });
@@ -131,4 +131,26 @@ test('main reports a binary start failure with exit code 2 without a hard exit',
     assert.ok(r.seen.some((e) => e[0] === 'write' && /failed to start binary/.test(e[1])));
     assert.ok(r.seen.some((e) => e[0] === 'code' && e[1] === 2));
   });
+});
+
+test('release job binds the npm environment secret', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'build.yml'), 'utf8');
+  const release = workflow.split(/^  release:$/m)[1] || '';
+  assert.match(release, /^    environment: npm$/m);
+  assert.match(release, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/);
+  assert.match(release, /git merge-base --is-ancestor "\$tag_sha" origin\/release/);
+});
+
+test('release job routes rc tags to rc dist-tag and prerelease', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'build.yml'), 'utf8');
+  const release = workflow.split(/^  release:$/m)[1] || '';
+  assert.match(release, /node scripts\/release-meta\.js "\$GITHUB_REF_NAME" >> "\$GITHUB_OUTPUT"/);
+  assert.match(release, /npm publish --access public --tag "\$NPM_TAG"/);
+  assert.match(release, /NPM_TAG: \$\{\{ steps\.meta\.outputs\.npm_tag \}\}/);
+  assert.match(release, /prerelease: \$\{\{ steps\.meta\.outputs\.prerelease == 'true' \}\}/);
+});
+
+test('docs workflow skips rc tags', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'docs.yml'), 'utf8');
+  assert.match(workflow, /if: \$\{\{ !contains\(github\.ref_name, '-rc\.'\) \}\}/);
 });

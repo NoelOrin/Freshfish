@@ -1,0 +1,12 @@
+{
+  "kind": "doc",
+  "summary": "设计规格文档的文档节点。",
+  "owner": "Freshfish 维护者",
+  "review": "设计规格或其对应实现变化时复核。",
+  "paths": [
+    "docs/superpowers/"
+  ],
+  "refs": [
+    "code.docs"
+  ]
+}

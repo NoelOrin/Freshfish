@@ -1,0 +1,48 @@
+{
+  "kind": "code",
+  "summary": "命令入口、npm 包分发、仓库文档与外部 Agent 技能。",
+  "entry": "cmd/freshfish/main.go 是 Go 入口；bin/freshfish.js 是 npm 启动器，lib/target.js 是平台映射唯一来源，scripts/assemble-binaries.js 把 CI 构建产物组装进包，scripts/release-meta.js 判定 tag 发布分流；eval/ 是 CLI 性能评测脚本。",
+  "verify": "go test -count=1 ./... 覆盖 CLI 行为与仓库自检；npm test 覆盖平台解析、产物组装映射与 tag 发布分流；npm pack --dry-run 检查发布内容；go run ./eval cli|scale 采集命令耗时与图规模基准。",
+  "body": "CI release job 复用 build 矩阵的 6 个交叉编译产物：组装进 npm 包后发布，同时作为 GitHub Release 资产。tag 须在 origin/release 上且版本与 package.json 一致；vX.Y.Z-rc.N 发到 npm rc dist-tag 并标 GitHub prerelease，正式版发到 latest；docs.yml 仅正式版 tag 部署。",
+  "tools": [
+    "go test -count=1 ./...",
+    "go vet ./...",
+    "npm test",
+    "npm pack --dry-run",
+    "go run ./cmd/freshfish trigger delivery.verify"
+  ],
+  "docs": [
+    "README.md",
+    "AGENTS.md",
+    "skills/freshfish/SKILL.md"
+  ],
+  "paths": [
+    "cmd/freshfish/",
+    "bin/freshfish.js",
+    "lib/",
+    "scripts/",
+    "eval/",
+    "test/",
+    "package.json",
+    "package-lock.json",
+    "LICENSE",
+    ".github/workflows/build.yml",
+    ".gitignore",
+    "README.md",
+    "AGENTS.md",
+    "go.mod",
+    "skills/"
+  ],
+  "command": [
+    "go",
+    "test",
+    "-count=1",
+    "./..."
+  ],
+  "tests": [
+    "cmd/freshfish/main_test.go",
+    "eval/bench_test.go",
+    "test/release-meta.test.js",
+    "test/target.test.js"
+  ]
+}

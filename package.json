@@ -1,29 +1,29 @@
 {
-  "name": "agentguard",
-  "version": "0.1.0",
+  "name": "freshfish",
+  "version": "0.1.0-rc.1",
   "description": "Repository governance graph CLI: locate ownership, show nodes, verify delivery gates.",
   "keywords": [
-    "agentguard",
+    "freshfish",
     "cli",
     "governance",
     "agent",
     "documentation"
   ],
-  "homepage": "https://github.com/NoelOrin/agentguard#readme",
+  "homepage": "https://github.com/NoelOrin/Freshfish#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NoelOrin/agentguard.git"
+    "url": "git+https://github.com/NoelOrin/Freshfish.git"
   },
   "bugs": {
-    "url": "https://github.com/NoelOrin/agentguard/issues"
+    "url": "https://github.com/NoelOrin/Freshfish/issues"
   },
   "license": "MIT",
   "author": "NoelOrin",
   "bin": {
-    "agentguard": "bin/agentguard.js"
+    "freshfish": "bin/freshfish.js"
   },
   "files": [
-    "bin/agentguard.js",
+    "bin/freshfish.js",
     "bin/targets/",
     "lib/",
     "README.md",

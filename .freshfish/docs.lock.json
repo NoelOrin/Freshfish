@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "entries": {
+    "code.cli": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:e633a9d8b34fc4956c9d2de399e10dd808c1eab2dd9cbc2c2ffbf103f1655b01"
+    },
+    "code.docs": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:62e97a35aa05907763bf0f49c39d723a6cd1a0f42432811a1d5739e66416c938"
+    },
+    "code.docs-lock": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:4a709a63002684100bd0e02d29d0ce15707b539fa994477f3fa9be827b674d10"
+    },
+    "code.docs-refs": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:aeac8f52798b8b0fcfa9e11c15e75a3a50c25df38a1f1f2ae7ea89d6fec0b9de"
+    },
+    "code.docs-site": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:61a0b3c4789d2fd768557ca862c5d965a9e7ed6dbcd48f1b994e3445e7380366"
+    },
+    "code.git-workflow": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:ccdec2e29456c082023ba6168c14e75fbd4984e3a31b3b13f9064a543f3a10d6"
+    },
+    "code.graph": {
+      "commit": "343536e600b743bec3cdf3f4d6c2b538213cae40",
+      "digest": "sha256:bda920dff8af8e62860c8722a6c72fb003c386e154c18310e9f089807f4b133f"
+    }
+  }
+}

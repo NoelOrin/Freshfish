@@ -36,7 +36,7 @@
 ## 直接调用
 
 ```sh
-go build -o /tmp/agentguard ./cmd/agentguard
-go run ./eval cli -bin /tmp/agentguard -runs 50
-go run ./eval scale -bin /tmp/agentguard -sizes 10,200
+go build -o /tmp/freshfish ./cmd/freshfish
+go run ./eval cli -bin /tmp/freshfish -runs 50
+go run ./eval scale -bin /tmp/freshfish -sizes 10,200
 ```

@@ -1,7 +1,7 @@
-# Local Go build output (bin/agentguard Mach-O/ELF binary). The JS launcher is tracked.
-/bin/agentguard
-/bin/agentguard.exe
-/agentguard
+# Local Go build output (bin/freshfish Mach-O/ELF binary). The JS launcher is tracked.
+/bin/freshfish
+/bin/freshfish.exe
+/freshfish
 
 # Assembled platform binaries and CI build output.
 /bin/targets/
