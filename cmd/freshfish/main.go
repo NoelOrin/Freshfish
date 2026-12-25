@@ -15,31 +15,42 @@ import (
 	"freshfish/internal/graph"
 )
 
-const usage = `usage: freshfish events | show <id> | locate <path> | locate-many <path>... | index | check | graph <event> | trigger <event> | docs <base|--staged> | tests <base|--staged> | refs | confirm | lock`
-
-var arity = map[string]int{"events": 1, "show": 2, "locate": 2, "index": 1, "check": 1, "graph": 2, "trigger": 2, "docs": 2, "tests": 2, "refs": 1, "confirm": 1, "lock": 1}
-
 // allowedCommands is the allowlist of executables trigger may spawn from graph metadata.
 var allowedCommands = map[string]bool{"go": true, "true": true, "false": true}
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(stdout, usage)
-		return 0
-	}
 	if len(args) == 0 {
+		writeRootHelp(stderr)
+		return 2
+	}
+	if args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		if len(args) == 1 {
+			writeRootHelp(stdout)
+			return 0
+		}
+		if args[0] == "help" && len(args) == 2 {
+			if args[1] == "help" {
+				writeRootHelp(stdout)
+				return 0
+			}
+			if c, ok := lookupCommand(args[1]); ok {
+				writeCommandHelp(stdout, c)
+				return 0
+			}
+		}
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	// locate-many 是变参命令：一次加载索引，解析多个路径。
-	if args[0] == "locate-many" {
-		if len(args) < 2 {
-			fmt.Fprintln(stderr, usage)
-			return 2
+	if len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
+		if c, ok := lookupCommand(args[0]); ok {
+			writeCommandHelp(stdout, c)
+			return 0
 		}
-	} else if arity[args[0]] != len(args) {
+	}
+	c, ok := lookupCommand(args[0])
+	if !ok || !c.accepts(args[1:]) {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}

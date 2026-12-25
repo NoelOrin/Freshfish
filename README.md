@@ -84,6 +84,8 @@ freshfish trigger delivery.verify        # run the full checklist
 
 For example, `locate cmd/freshfish/docs.go` prints one line of JSON: `code.docs`, its module `module.docs`, and the flows that use it. You only need to remember three things: **locate tells you where to look, show reads one entry at a time, trigger runs the checks**. For many paths at once, use `locate-many <path>...`.
 
+For the full command list, exit statuses, and examples, run `freshfish help`. Use `freshfish help <command>` (or `freshfish <command> --help`) for one command in detail.
+
 ## A day in the life
 
 1. You change some code.
@@ -170,6 +172,8 @@ freshfish trigger delivery.verify
 ```
 
 If you touch code that is bound to docs, update those docs (or confirm they don't need changes) and include `.freshfish/docs.lock.json` in the PR. See [Branching](#branching) for where to branch from.
+
+Local Git hooks are managed with [lefthook](https://lefthook.dev/). Run `lefthook install` after cloning (or run `npm install`, which installs them through the `prepare` script). `pre-commit` runs `freshfish docs --staged` and `freshfish tests --staged`; `pre-push` runs `freshfish trigger delivery.verify`. The hooks call the gates through `go run ./cmd/freshfish`.
 
 ## License
 

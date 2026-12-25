@@ -18,6 +18,8 @@ description: Use when a repository contains .freshfish/, when asked to install o
 
 所有命令都在仓库根目录执行：定义和索引都相对当前目录。
 
+内置英文帮助：`freshfish help` 列出全部命令，`freshfish help <command>` 查看单个命令（`-h` / `--help` 等价）。
+
 ## 固定顺序
 
 1. `freshfish locate <仓库相对路径>` → `code`、`module`、`business`。**先定位，再打开源码。** 一次要定位多个路径时用 `freshfish locate-many <path>...`：一次进程、一次解析，返回以路径为键的对象，未命中的值为 `null`。

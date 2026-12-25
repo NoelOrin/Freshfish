@@ -43,4 +43,13 @@ repos:
         pass_filenames: false
 ```
 
-其他 hook 管理器（lefthook、husky 等）同理：把对应的 `freshfish ... --staged` 命令配到 staged 阶段即可。CI 的配置见仓库的 `.github/workflows/build.yml`。
+其他 hook 管理器（如 lefthook、husky）同理：把对应的 `freshfish ... --staged` 命令配到 staged 阶段即可。本仓库自己的 lefthook 配置见下节。CI 的配置见仓库的 `.github/workflows/build.yml`。
+
+## 本仓库的 lefthook 配置
+
+本仓库使用 [lefthook](https://lefthook.dev/) 管理本地 hook，配置在 `lefthook.yml`：
+
+- `pre-commit`：`go run ./cmd/freshfish docs --staged`、`go run ./cmd/freshfish tests --staged`
+- `pre-push`：`go run ./cmd/freshfish trigger delivery.verify`
+
+克隆后运行 `lefthook install` 安装（仓库的 `npm install` 也会通过 `prepare` 脚本执行）。`lefthook.yml` 只是本仓库的开发配置，不随 Freshfish npm 包分发；Freshfish CLI 本身仍不安装或托管 hook。

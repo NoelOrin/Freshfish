@@ -173,6 +173,13 @@
       "business.docs-tests"
     ]
   },
+  "lefthook.yml": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ]
+  },
   "lib/": {
     "code": "code.cli",
     "module": "module.cli",

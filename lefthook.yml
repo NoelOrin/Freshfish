@@ -1,0 +1,12 @@
+# Local Git hooks installed with `lefthook install`. See app/docs/guide/hooks.md.
+pre-commit:
+  commands:
+    docs:
+      run: go run ./cmd/freshfish docs --staged
+    tests:
+      run: go run ./cmd/freshfish tests --staged
+
+pre-push:
+  commands:
+    delivery:
+      run: go run ./cmd/freshfish trigger delivery.verify

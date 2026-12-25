@@ -2,8 +2,11 @@
 
 所有命令在仓库根目录执行；定义与索引都相对当前目录。完整说明见 [README.md](https://github.com/NoelOrin/Freshfish/blob/release/README.md)。
 
+`freshfish help` 打印全部命令的内置英文帮助，`freshfish help <command>` 打印单个命令；`freshfish -h` / `--help` 与 `freshfish <command> -h` / `--help` 等价。帮助不读取治理图。
+
 | 命令 | 用途 |
 | --- | --- |
+| `freshfish help [command]` | 内置英文帮助：全部命令或单个命令的用法、说明与退出码。 |
 | `freshfish locate <path>` | 按路径索引定位代码、模块与业务 ID；精确文件优先，其次最深目录前缀。 |
 | `freshfish locate-many <path>...` | 一次解析多个路径，返回以路径为键的对象，未命中为 `null`。 |
 | `freshfish show <node-id>` | 一次只读一个节点，按 `refs` 下钻；不整读节点目录。 |

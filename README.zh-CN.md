@@ -84,6 +84,8 @@ freshfish trigger delivery.verify        # 交付前的检查跑一遍
 
 比如 `locate cmd/freshfish/docs.go` 只回一行 JSON：`code.docs`、所属模块 `module.docs`、以及会用到它的流程。记住三句话就够了：**locate 告诉你去哪看，show 一次看一条，trigger 跑检查**。要一次查很多路径就用 `locate-many <path>...`。
 
+全部命令、退出码和示例用 `freshfish help` 查看；单个命令的详细说明用 `freshfish help <command>`（或 `freshfish <command> --help`）。
+
 ## 改了代码之后
 
 日常就是这么四步，没什么意外：
@@ -172,6 +174,8 @@ freshfish trigger delivery.verify
 ```
 
 如果改了绑定文档的代码，记得同步文档（或确认无需改动），并把 `.freshfish/docs.lock.json` 一起放进 PR。从哪个分支切出来看 [分支管理](#分支管理)。
+
+本地 Git hook 用 [lefthook](https://lefthook.dev/) 管理。克隆后执行 `lefthook install`（或在仓库里 `npm install`，`prepare` 脚本会代装）：`pre-commit` 跑 `freshfish docs --staged` 与 `freshfish tests --staged`，`pre-push` 跑 `freshfish trigger delivery.verify`。hook 里经 `go run ./cmd/freshfish` 调用这些门禁。
 
 ## 许可
 

@@ -107,6 +107,86 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
+func TestHelp(t *testing.T) {
+	commands := []string{"events", "show", "locate", "locate-many", "index", "check", "graph", "trigger", "docs", "tests", "refs", "confirm", "lock"}
+	for _, args := range [][]string{{"help"}, {"-h"}, {"--help"}} {
+		var out, stderr bytes.Buffer
+		if code := run(args, &out, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("run(%q) = %d, stderr %q", args, code, stderr.String())
+		}
+		for _, want := range append(commands, "usage:", "exit status:", "examples:", "freshfish help <command>") {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("run(%q) output missing %q:\n%s", args, want, out.String())
+			}
+		}
+	}
+}
+
+func TestCommandHelp(t *testing.T) {
+	for _, name := range []string{"events", "show", "locate", "locate-many", "index", "check", "graph", "trigger", "docs", "tests", "refs", "confirm", "lock"} {
+		var out, stderr bytes.Buffer
+		if code := run([]string{"help", name}, &out, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("help %s = %d, stderr %q", name, code, stderr.String())
+		}
+		if !strings.Contains(out.String(), "usage:") || !strings.Contains(out.String(), "freshfish "+name) {
+			t.Errorf("help %s = %q", name, out.String())
+		}
+	}
+	for _, args := range [][]string{{"show", "--help"}, {"locate", "-h"}} {
+		var out, stderr bytes.Buffer
+		if code := run(args, &out, &stderr); code != 0 || !strings.Contains(out.String(), "usage:") {
+			t.Fatalf("run(%q) = %d, %q, %q", args, code, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestHelpRejectsBadTopics(t *testing.T) {
+	for _, args := range [][]string{{"help", "bogus"}, {"help", "show", "extra"}} {
+		var out, stderr bytes.Buffer
+		if code := run(args, &out, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage") {
+			t.Fatalf("run(%q) = %d, %q, %q", args, code, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestLefthookConfig(t *testing.T) {
+	t.Chdir("../..")
+	config, err := os.ReadFile("lefthook.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(config)
+	preCommit := text
+	if i := strings.Index(text, "pre-push:"); i >= 0 {
+		preCommit = text[:i]
+	}
+	for _, want := range []string{
+		"go run ./cmd/freshfish docs --staged",
+		"go run ./cmd/freshfish tests --staged",
+	} {
+		if !strings.Contains(preCommit, want) {
+			t.Errorf("pre-commit missing %q", want)
+		}
+	}
+	if !strings.Contains(text, "pre-push:") || !strings.Contains(text, "go run ./cmd/freshfish trigger delivery.verify") {
+		t.Error("pre-push must run delivery.verify")
+	}
+	meta, err := os.ReadFile("package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pkg struct {
+		Scripts         map[string]string `json:"scripts"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	if err := json.Unmarshal(meta, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	if pkg.Scripts["prepare"] != "lefthook install" || pkg.DevDependencies["lefthook"] == "" {
+		t.Fatalf("package.json must install lefthook: scripts=%v devDependencies=%v", pkg.Scripts, pkg.DevDependencies)
+	}
+}
+
 func TestShowRejectsInvalidNode(t *testing.T) {
 	newGraph(t)
 	for _, id := range []string{"missing", "Illegal", ".."} {
@@ -349,8 +429,8 @@ func newGraph(t *testing.T) {
 		".freshfish/nodes/business.ok.json": `{"kind":"business","summary":"passing business","goal":"pass","accept":"passed","refs":["module.ok"]}`,
 		".freshfish/nodes/module.ok.json":   `{"kind":"module","summary":"passing module","duty":"pass","boundary":"nothing","refs":["code.ok"]}`,
 		".freshfish/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"],"docs":["docs/ok.md"],"tests":["cmd/ok/x_test.go"]}`,
-		"docs/ok.md":                         "# ok\n",
-		"cmd/ok/x_test.go":                   "package ok\n",
+		"docs/ok.md":                        "# ok\n",
+		"cmd/ok/x_test.go":                  "package ok\n",
 		".freshfish/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.no","pass":"passed","fail":"blocked"}}}`,
 		".freshfish/nodes/business.no.json": `{"kind":"business","summary":"blocking business","goal":"fail","accept":"failed","refs":["module.no"]}`,
 		".freshfish/nodes/module.no.json":   `{"kind":"module","summary":"blocking module","duty":"fail","boundary":"nothing","refs":["code.no"]}`,

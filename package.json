@@ -36,6 +36,10 @@
   "scripts": {
     "test": "node --test",
     "assemble:binaries": "node scripts/assemble-binaries.js",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "lefthook": "^2.3.3"
   }
 }

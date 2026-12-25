@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -673,5 +674,17 @@ func TestTriggerSixStepChain(t *testing.T) {
 	}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("execution order %v, want %v", seen, want)
+	}
+}
+
+func TestRepositoryLefthookConfigIsOwned(t *testing.T) {
+	t.Chdir("../..")
+	idx, err := (Store{FS: os.DirFS(".freshfish")}).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok := idx.Locate("lefthook.yml")
+	if !ok || m.Code != "code.cli" {
+		t.Fatalf("lefthook.yml owner = %+v, %v", m, ok)
 	}
 }
