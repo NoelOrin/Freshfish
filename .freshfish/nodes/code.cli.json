@@ -13,6 +13,7 @@
   ],
   "docs": [
     "README.md",
+    "README.zh-CN.md",
     "AGENTS.md",
     "skills/freshfish/SKILL.md"
   ],
@@ -29,6 +30,7 @@
     ".github/workflows/build.yml",
     ".gitignore",
     "README.md",
+    "README.zh-CN.md",
     "AGENTS.md",
     "go.mod",
     "skills/"

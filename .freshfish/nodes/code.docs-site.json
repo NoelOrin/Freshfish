@@ -21,6 +21,7 @@
   ],
   "docs": [
     "app/docs/README.md",
-    "README.md"
+    "README.md",
+    "README.zh-CN.md"
   ]
 }

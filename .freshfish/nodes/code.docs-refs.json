@@ -10,6 +10,7 @@
   ],
   "docs": [
     "README.md",
+    "README.zh-CN.md",
     "skills/freshfish/SKILL.md",
     "app/docs/guide/commands.md",
     "app/docs/guide/doc-gate.md"

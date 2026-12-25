@@ -54,6 +54,16 @@
       "doc.freshfish"
     ]
   },
+  "README.zh-CN.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.freshfish"
+    ]
+  },
   "app/docs/": {
     "code": "code.docs-site",
     "module": "module.docs-site",
