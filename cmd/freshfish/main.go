@@ -15,9 +15,6 @@ import (
 	"freshfish/internal/graph"
 )
 
-// allowedCommands is the allowlist of executables trigger may spawn from graph metadata.
-var allowedCommands = map[string]bool{"go": true, "true": true, "false": true}
-
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -94,7 +91,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if e != nil {
 			break
 		}
-		match, ok := i.Locate(args[1])
+		var loc *graph.Locator
+		loc, e = graph.NewLocator(i)
+		if e != nil {
+			break
+		}
+		match, ok := loc.Locate(args[1])
 		if !ok {
 			fmt.Fprintf(stderr, "no graph owner for %q\n", args[1])
 			return 1
@@ -106,13 +108,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if e != nil {
 			break
 		}
+		var loc *graph.Locator
+		loc, e = graph.NewLocator(i)
+		if e != nil {
+			break
+		}
 		matches := make(map[string]*graph.Match, len(args)-1)
 		for _, p := range args[1:] {
 			if !graph.RepoPath(p) {
 				e = fmt.Errorf("invalid repository-relative path %q", p)
 				break
 			}
-			if m, ok := i.Locate(p); ok {
+			if m, ok := loc.Locate(p); ok {
 				match := m
 				matches[p] = &match
 			} else {
@@ -154,29 +161,59 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "refs":
 		code = runRefs(ctx, s, stdout, stderr)
 	case "confirm":
-		code = runConfirm(ctx, s, stdout, stderr)
-	case "lock":
-		code = runLock(ctx, s, stdout, stderr)
+		code = runConfirm(ctx, s, stdout, stderr, args[1:])
+	case "verify":
+		code = runVerify(ctx, s, stdout, stderr)
 	case "trigger":
+		// Repository config is validated first: an unknown field such as
+		// "allow" must fail even though repository config can never expand
+		// the command allowlist.
+		if _, e = s.Config(); e != nil {
+			break
+		}
+		allow, allowErr := effectiveAllowlist()
+		if allowErr != nil {
+			e = allowErr
+			break
+		}
 		var result string
-		result, e = s.Trigger(ctx, args[1], func(ctx context.Context, argv []string) (bool, error) {
-			if len(argv) == 0 || !allowedCommands[argv[0]] {
+		result, e = s.Trigger(ctx, args[1], func(runCtx context.Context, spec graph.RunSpec) (bool, error) {
+			argv := spec.Argv
+			if len(argv) == 0 || !allow[argv[0]] {
 				return false, fmt.Errorf("command not allowed: %v", argv)
 			}
-			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+			var cancel context.CancelFunc
+			if spec.Timeout > 0 {
+				runCtx, cancel = context.WithTimeout(runCtx, spec.Timeout)
+				defer cancel()
+			}
+			cmd := exec.CommandContext(runCtx, argv[0], argv[1:]...)
+			cmd.Dir = spec.Dir
 			cmd.Stdout, cmd.Stderr = stderr, stderr
-			err := cmd.Run()
+			runErr := cmd.Run()
+			// A step deadline is a failed step (the fail edge), not an
+			// execution error. The outer signal context takes precedence.
+			if runCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+				fmt.Fprintf(stderr, "step %s: timeout\n", spec.Step)
+				return false, nil
+			}
 			if ctx.Err() != nil {
 				return false, ctx.Err()
 			}
-			var failed *exec.ExitError
-			if errors.As(err, &failed) {
-				if failed.ExitCode() < 0 {
-					return false, err
+			var exitErr *exec.ExitError
+			if errors.As(runErr, &exitErr) {
+				// A negative exit code means the process was terminated by a
+				// signal; a normal nonzero exit is a failed step.
+				if exitErr.ExitCode() < 0 {
+					return false, runErr
 				}
 				return false, nil
 			}
-			return err == nil, err
+			if runErr != nil {
+				// Executable missing, dir missing, or another start failure.
+				return false, runErr
+			}
+			return true, nil
 		})
 		if e == nil {
 			e = out.Encode(result)

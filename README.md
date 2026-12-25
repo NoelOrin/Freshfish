@@ -50,8 +50,8 @@ It is **not** an AI agent. It does not read your docs for you, score "doc rot", 
 ## Features
 
 - **Ownership on demand** — point at any file (even a brand-new one) and get its module, responsibility, and boundaries.
-- **Docs review reminders** — on code changes, hands the related docs and their owners to you or your agent, and asks for a confirmation.
-- **Checks that fit together** — test sync, doc links, confirmation record, and the full delivery gate all read the same map.
+- **Docs and tests review reminders** — on code changes, hands the related docs, bound tests, dependency-impacted codes and their owners to you or your agent, and asks for a per-code confirmation.
+- **Checks that fit together** — docs/tests review gates with `changedFiles`/`changedDocs`/`changedTests`/`impactedBy`, doc links, unbound-doc detection, per-code confirmation records with `verify`, and the full delivery gate all read the same map.
 - **Ready for AI agents** — ships a skill that teaches agents to ask the map first instead of dumping the whole repo into context.
 - **Small and self-contained** — one Go binary, no server, no Git hook installation, no source/AST scanning, no doc-quality scoring.
 - **Cross-platform** — prebuilt binaries for Linux, macOS, Windows on amd64 and arm64, published to npm and GitHub Releases.
@@ -78,28 +78,46 @@ Run these from the repo root. Each command reads only the small piece it needs �
 ```sh
 freshfish locate cmd/freshfish/docs.go   # who owns this file?
 freshfish show module.docs               # explain this one piece
-freshfish docs HEAD                      # which docs need a look?
+freshfish docs --auto                    # which docs need a look? (CI/push baseline)
 freshfish trigger delivery.verify        # run the full checklist
 ```
 
 For example, `locate cmd/freshfish/docs.go` prints one line of JSON: `code.docs`, its module `module.docs`, and the flows that use it. You only need to remember three things: **locate tells you where to look, show reads one entry at a time, trigger runs the checks**. For many paths at once, use `locate-many <path>...`.
+
+`docs` and `tests` accept `<base>`, `--staged`, or `--auto`. With `--auto` the baseline is resolved as `FRESHFISH_BASE` (blank or whitespace-only is unset), then the current branch upstream `@{upstream}`, then `config.baseRef`; if none resolves, the command exits 2. The JSON `base` field reports the actual resolved baseline.
 
 For the full command list, exit statuses, and examples, run `freshfish help`. Use `freshfish help <command>` (or `freshfish <command> --help`) for one command in detail.
 
 ## A day in the life
 
 1. You change some code.
-2. Run `freshfish docs HEAD` (or `freshfish docs --staged` before committing). It prints the docs tied to that code, who owns them, and what the module is responsible for.
-3. Open those docs and decide: update them if they no longer match, leave them alone if they don't need changes. Then run `freshfish confirm` to say "checked".
-4. Before delivery, run `freshfish trigger delivery.verify`. It checks the map, reminds about docs, checks that tests were updated alongside code, checks doc links and the confirmation record, then runs Go tests.
+2. Run `freshfish docs HEAD` (or `freshfish docs --staged` before committing, `freshfish docs --auto` in CI or on a push). It prints the docs tied to that code, who owns them, and what the module is responsible for.
+3. Open those docs and decide: update them if they no longer match, leave them alone if they don't need changes. Run `freshfish tests HEAD` for the same kind of reminder for bound tests: it only tells you what to review and never requires test files to change. Then confirm the reviewed codes by name, e.g. `freshfish confirm code.docs code.docs-tests`. Each code gets its own record; one record covers both that code's bound docs and bound tests, and its digest also covers the owned files of every code in its `dependsOn` closure.
+4. Before delivery, run `freshfish trigger delivery.verify`. It validates the graph, runs the docs/tests gates, checks doc links and that every Markdown doc is bound, runs `verify` over the per-code confirmation records, and then runs Go tests.
 
-The key point: **it does not force you to edit docs — it just makes sure you don't forget to look.** If you changed code, commit the updated confirmation file (`.freshfish/docs.lock.json`) with it, otherwise the check in CI will stop you.
+The key point: **it does not force you to edit docs or tests — it just makes sure you don't forget to look.** If you changed code, commit the updated confirmation files (`.freshfish/confirmations/<code>.json`) for the codes you reviewed with it; otherwise the `verify` step and the CI gates stop you. `verify` is read-only: it checks every code with a bound doc or test and never writes records.
+
+### Change classification and dependency impact
+
+Each changed file is classified by priority: a path bound in some code's `docs` is a `changedDocs` entry; otherwise a path bound in some code's `tests` is a `changedTests` entry; otherwise a path owned by a code is a direct `changedFiles` entry. There is no special `*_test.go` rule: an owned but unbound test file is a direct source change. Binding changes do not propagate; only direct source changes seed dependency propagation. If B `dependsOn` A, a source change in A lists A in B's `impactedBy`, and the docs/tests gates for B then require confirmation.
+
+### Configuration
+
+`.freshfish/config.json` is optional and strictly decoded (unknown fields are rejected):
+
+- `docsSiteRoot` (a repo-relative path, e.g. `"app/docs"`): resolves site-root Markdown links such as `/guide/hooks` under that directory, appending `.md` when the link has no extension. Without it, site-root links are skipped as non-repo links.
+- `baseRef`: the final `--auto` fallback baseline.
+- `ignore` (up to 128 glob patterns): narrows only `refs` scanning of `unowned`, `unbound`, and Markdown links. It does not affect docs/tests declaration existence checks, path ownership, or confirmation digests.
+
+`refs` skips Markdown fenced code blocks (```` ``` ```` and `~~~`) and inline code spans when scanning links, so examples in code are not treated as links.
 
 ## How it works
 
-Everything lives in `.freshfish/` right next to the code, so it is versioned with the repo and needs no server. The four layers are just a chain of questions: an **event** ("deliver this") points to **steps**, each step is a **check**, and each check points to the **code** it covers plus the docs and tests that go with it. `freshfish check` validates the whole map without running anything.
+Everything lives in `.freshfish/` right next to the code, so it is versioned with the repo and needs no server. The four layers are just a chain of questions: an **event** ("deliver this") points to **steps**, each step names the **code** it runs, and each code covers the files it owns plus the docs and tests that go with it. A module may own many codes (`module.refs` is a 1–128 list), and a workflow step explicitly selects one of the codes owned by its business's module. `freshfish check` validates the whole map without running anything.
 
-JSON definitions are the only files you edit. `.freshfish/paths.json` (path index) and `.freshfish/delivery.verify.mmd` (diagram) are generated from them — never edit by hand. If a module's job changes, update that module's note in `.freshfish/nodes/` along with the code.
+Code ownership paths support literal files, directory prefixes ending in `/`, and globs (`*`, `?`, `**`, `**/`); the most specific match wins (exact file, then the longest directory prefix, then the glob with the most literal characters). `code.dependsOn` declares dependencies: if B depends on A, changes in A propagate to B's review scope and confirmation digest.
+
+JSON definitions are the only files you edit. `.freshfish/paths.json` (path index), `.freshfish/delivery.verify.mmd` (diagram), and `.freshfish/confirmations/<code>.json` (per-code records written by `confirm`) are generated or machine-written — never hand-edit the index or diagram. If a module's job changes, update that module's note in `.freshfish/nodes/` along with the code.
 
 ## For AI agents
 
@@ -132,18 +150,20 @@ Every node has to say two things: how it connects to other nodes, and what someo
 | `code` | Where to start reading, and what the check decides · `entry`, `verify` |
 | `doc` | Who owns the doc, and when to re-check it · `owner`, `review` |
 
+Structural limits (validated by `check`): each list accepts up to 128 entries (`refs`, `steps`, `paths`, `docs`, `tests`, `dependsOn`, `command`); `tools` up to 64; `summary` ≤ 2048 bytes; knowledge fields ≤ 4096 bytes; `body` ≤ 16384 bytes; a tool hint ≤ 256 bytes; node and config files ≤ 65536 bytes. Every `code` node must explicitly contain both a `docs` and a `tests` JSON key (an empty array is a valid declaration of "none"); `paths` is required and a `command` may be omitted unless a workflow step references the code. Optional code fields are `dependsOn`, `dir` (a repo-relative working directory), and `timeout` (a positive Go duration such as `2m`). A `module` owns 1–128 codes, each code has exactly one owning module, and a workflow step's `code` must be a command-bearing code owned by the step's business module.
+
 ## Safety and robustness
 
 These rules are enforced by code; anyone changing the implementation should keep them:
 
-- Links in docs are checked against the repo; path traversal, absolute paths, and cross-repo links are refused.
-- The "I checked" record is written atomically, and any change to the files it covers invalidates it.
-- `trigger` only runs a short allowlist of commands, never through a shell, and only on trusted repos.
+- Markdown links are resolved only inside the repo; path traversal, absolute paths, and cross-repo links are refused. Site-root links (`/...`) are checked only when `docsSiteRoot` is configured, and code fences/inline code are skipped during link scanning. `ignore` patterns only narrow `refs` scanning, never declaration existence, ownership, or digests.
+- Each per-code confirmation record (`.freshfish/confirmations/<code>.json`) is written atomically (temp file, fsync, rename). Its digest covers the code's owned files, its transitive `dependsOn` closure, and its own bound docs/tests; any covered change invalidates it. Confirmation files are excluded from change sets and from digests so confirming never moves the gate. `verify` is read-only and exits 1 for a missing record or digest mismatch, 2 for a corrupt record.
+- `trigger` executes each workflow step's code `command` directly without a shell. The effective allowlist is the built-in set `{go, true, false}` union the user config file (`os.UserConfigDir()/freshfish/config.json`, field `allow`) and the comma-separated `FRESHFISH_ALLOW` environment variable; repository config (including `.freshfish/config.json`) can never add commands. A timeout is a failed step (`step <id>: timeout`, blocked, exit 1); an unauthorized command, missing executable, invalid/missing `dir`, or external cancellation exits 2.
 - All Git calls go through one isolated boundary, so repo hooks and config can't interfere with read-only checks; pure map commands don't call Git at all.
-- Untrusted PRs in CI never run the delivery gate; the base branch name is passed safely via `env`.
+- Untrusted PRs in CI never run the delivery gate; PR docs/tests gates pass an explicit `BASE_SHA` via `env`. For push/tag delivery runs, CI exports `FRESHFISH_BASE` from `github.event.before` only when it is non-empty and not 40 zeros; otherwise it is unset and `--auto` falls back to upstream or `baseRef`.
 - The launcher forwards Ctrl-C / termination signals to the child and preserves the exit status.
 
-Implementation: `cmd/freshfish/refs.go`, `cmd/freshfish/lock.go`, `cmd/freshfish/main.go`, `cmd/freshfish/gitcontext.go`, `internal/graph/graph.go`, `bin/freshfish.js`.
+Implementation: `cmd/freshfish/refs.go`, `cmd/freshfish/confirm.go`, `cmd/freshfish/allow.go`, `cmd/freshfish/markdown.go`, `cmd/freshfish/sync.go`, `cmd/freshfish/main.go`, `cmd/freshfish/gitcontext.go`, `internal/graph/graph.go`, `internal/graph/pattern.go`, `internal/graph/config.go`, `bin/freshfish.js`.
 
 ## Branching
 
@@ -168,12 +188,15 @@ Issues and pull requests are welcome. Before opening a PR, read [AGENTS.md](AGEN
 ```sh
 freshfish docs --staged
 freshfish tests --staged
+freshfish refs
+freshfish confirm <code>...   # name every code whose docs/tests you reviewed
+freshfish verify
 freshfish trigger delivery.verify
 ```
 
-If you touch code that is bound to docs, update those docs (or confirm they don't need changes) and include `.freshfish/docs.lock.json` in the PR. See [Branching](#branching) for where to branch from.
+If you touch code bound to docs, update those docs (or confirm they don't need changes) and include the corresponding `.freshfish/confirmations/<code>.json` records in the PR. New Markdown docs must be owned and bound to some code node's `docs`; otherwise `freshfish refs` lists them as `unowned` / `unbound`. See [Branching](#branching) for where to branch from.
 
-Local Git hooks are managed with [lefthook](https://lefthook.dev/). Run `lefthook install` after cloning (or run `npm install`, which installs them through the `prepare` script). `pre-commit` runs `freshfish docs --staged` and `freshfish tests --staged`; `pre-push` runs `freshfish trigger delivery.verify`. The hooks call the gates through `go run ./cmd/freshfish`.
+Local Git hooks are managed with [lefthook](https://lefthook.dev/). Run `lefthook install` after cloning (or run `npm install`, which installs them through the `prepare` script). The hooks only trigger the CLI; the agent decides the strategy. `pre-commit` runs `freshfish docs --staged`, `freshfish tests --staged` and `freshfish refs`; `pre-push` runs `freshfish trigger delivery.verify`. The hooks call the gates through `go run ./cmd/freshfish`.
 
 ## License
 

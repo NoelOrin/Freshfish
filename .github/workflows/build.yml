@@ -19,14 +19,30 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Docs sync gate
+      - name: Docs review gate
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: go run ./cmd/freshfish docs "$BASE_SHA"
+      - name: Tests review gate
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: go run ./cmd/freshfish tests "$BASE_SHA"
+      - name: Refs gate
+        if: github.event_name == 'pull_request'
+        run: go run ./cmd/freshfish refs
       - name: Delivery verify
         if: github.event_name != 'pull_request'
-        run: go run ./cmd/freshfish trigger delivery.verify
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          # 非空且不是全零 SHA 时作为 docs/tests --auto 的基线；
+          # 全零（新建分支/标签）或为空时不导出，由 --auto 回退到上游或 baseRef。
+          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            export FRESHFISH_BASE="$BEFORE_SHA"
+          fi
+          go run ./cmd/freshfish trigger delivery.verify
 
   build:
     needs: test

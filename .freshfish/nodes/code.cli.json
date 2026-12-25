@@ -1,22 +1,26 @@
 {
   "kind": "code",
   "summary": "命令入口、npm 包分发、仓库文档、lefthook 开发配置与外部 Agent 技能。",
-  "entry": "cmd/freshfish/main.go 是 Go 入口，help.go 是内置英文帮助与命令元数据；bin/freshfish.js 是 npm 启动器，lefthook.yml 是仓库本地 Git hook 配置，lib/target.js 是平台映射唯一来源，scripts/assemble-binaries.js 把 CI 构建产物组装进包，scripts/release-meta.js 判定 tag 发布分流；eval/ 是 CLI 性能评测脚本。",
-  "verify": "go test -count=1 ./... 覆盖 CLI 行为、仓库自检与 lefthook 配置；npm test 覆盖平台解析、产物组装映射与 tag 发布分流；npm pack --dry-run 检查发布内容；go run ./eval cli|scale 采集命令耗时与图规模基准。",
-  "body": "CI release job 复用 build 矩阵的 6 个交叉编译产物：组装进 npm 包后发布，同时作为 GitHub Release 资产。tag 须在 origin/release 上且版本与 package.json 一致；vX.Y.Z-rc.N 发到 npm rc dist-tag 并标 GitHub prerelease，正式版发到 latest；docs.yml 仅正式版 tag 部署。仓库本地用 lefthook：pre-commit 跑 docs/tests --staged，pre-push 跑 trigger delivery.verify；hook 配置不随 npm 包分发。",
+  "entry": "cmd/freshfish/main.go 是 Go 入口，help.go 是内置英文帮助与命令元数据，allow.go 汇总外部 trigger allowlist，confirm.go 实现按 code 的 confirm/verify；bin/freshfish.js 是 npm 启动器，lefthook.yml 是仓库本地 Git hook 配置，lib/target.js 是平台映射唯一来源，scripts/assemble-binaries.js 把 CI 构建产物组装进包，scripts/release-meta.js 判定 tag 发布分流；eval/ 是 CLI 性能评测脚本。",
+  "verify": "go test -count=1 ./... 覆盖 CLI 行为、仓库自检、per-code 确认与 lefthook 配置；npm test 覆盖平台解析、产物组装映射与 tag 发布分流；npm pack --dry-run 检查发布内容；go run ./eval cli|scale 采集命令耗时与图规模基准。trigger 执行规则：argv[0] 必须在生效 allowlist（内置 go/true/false、用户配置 freshfish/config.json 的 allow、FRESHFISH_ALLOW）内且为裸命令名，不经 shell；code.dir 作工作目录、code.timeout 单步超时，超时或非零退出为步骤失败（blocked），未授权、启动失败、dir 非法或外部取消退出 2；仓库 .freshfish/config.json 含 allow 字段会被严格解码拒绝。",
+  "body": "CI release job 复用 build 矩阵的 6 个交叉编译产物：组装进 npm 包后发布，同时作为 GitHub Release 资产。tag 须在 origin/release 上且版本与 package.json 一致；vX.Y.Z-rc.N 发到 npm rc dist-tag 并标 GitHub prerelease，正式版发到 latest；docs.yml 仅正式版 tag 部署。仓库本地用 lefthook：pre-commit 跑 docs/tests --staged 与 refs，pre-push 跑 trigger delivery.verify（docs/tests 步为 --auto，verify 步校验 .freshfish/confirmations/）；hook 配置不随 npm 包分发。",
   "tools": [
     "go test -count=1 ./...",
     "go vet ./...",
     "npm test",
     "npm pack --dry-run",
-    "go run ./cmd/freshfish trigger delivery.verify"
+    "go run ./cmd/freshfish trigger delivery.verify",
+    "go run ./cmd/freshfish verify",
+    "go run ./cmd/freshfish confirm code.cli"
   ],
   "docs": [
     "README.md",
     "README.zh-CN.md",
     "AGENTS.md",
     "skills/freshfish/SKILL.md",
-    "app/docs/guide/hooks.md"
+    "app/docs/guide/hooks.md",
+    "ARCHITECTURE.md",
+    "eval/README.md"
   ],
   "paths": [
     "cmd/freshfish/",
@@ -34,6 +38,7 @@
     "README.md",
     "README.zh-CN.md",
     "AGENTS.md",
+    "ARCHITECTURE.md",
     "go.mod",
     "skills/"
   ],
@@ -44,6 +49,7 @@
     "./..."
   ],
   "tests": [
+    "cmd/freshfish/allow_test.go",
     "cmd/freshfish/main_test.go",
     "eval/bench_test.go",
     "test/release-meta.test.js",

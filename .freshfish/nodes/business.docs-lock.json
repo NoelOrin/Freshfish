@@ -1,8 +1,8 @@
 {
   "kind": "business",
-  "summary": "确认 docs 绑定有与当前状态一致的确认记录（commit + 摘要），不是只改过。",
-  "goal": "每个有 docs 绑定的 code 节点都有一份 commit + 摘要的确认记录，与当前代码和文档状态一致。",
-  "accept": "freshfish lock 退出码 0 即通过：.freshfish/docs.lock.json 中每个 code 节点的摘要匹配；缺失或摘要变化即退出 1 阻断。",
+  "summary": "按 code 维护文档/测试复核确认记录；verify 校验摘要，缺失或漂移即阻断。",
+  "goal": "每个 docs 或 tests 非空绑定的 code 都有一份独立确认记录（version、commit、confirmedAt、digest）；摘要覆盖该 code 及其 dependsOn 传递闭包内 code 的归属文件，加上自身绑定的 docs/tests。",
+  "accept": "freshfish verify 退出码 0 即通过：所有 docs/tests 非空的 code 记录存在且摘要匹配；缺失记 missing confirmation、摘要不符记 digest changed 并退出 1；记录损坏（非 JSON、未知字段、version 非 1、digest 非法）退出 2。agent 复核后用 freshfish confirm <code>... 局部重新确认。",
   "refs": [
     "module.docs-lock"
   ]

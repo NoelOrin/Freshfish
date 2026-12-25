@@ -1,29 +1,30 @@
 {
   "kind": "code",
-  "summary": "代码变更触发的文档复核提醒门控与测试同步门禁。",
-  "entry": "cmd/freshfish/sync.go 的 loadChangeScope 是共享变更集与非源码分类；docs.go 输出需复核的绑定文档、doc 节点 owner/review 与模块职责，并比对 docs.lock 中的确认摘要决定 0/1；tests.go 判定绑定测试是否同步。",
-  "verify": "freshfish docs <base|--staged> 对应代码变更未确认时退出 1 并输出提醒，确认后退出 0，用法/图/git 错误退出 2；freshfish tests <base|--staged> 退出 0 表示绑定测试已同步、1 表示未同步；go test ./... 覆盖确认门控与共享分类。",
+  "summary": "代码变更触发的文档复核提醒门控命令与判定。",
+  "entry": "cmd/freshfish/sync.go 的 loadChangeScope 负责基线解析（--auto：FRESHFISH_BASE→@{upstream}→config.baseRef）与变更分类；classifyChanges 按 docs 绑定→tests 绑定→Locate 归属的优先级归类，computeImpactedBy 沿 dependsOn 反向边 BFS 传播源码变更；docs.go 输出 changedFiles/changedDocs/impactedBy、绑定文档、doc 节点 owner/review 与模块职责，并按 .freshfish/confirmations/<code>.json 的摘要决定 confirmed。",
+  "verify": "freshfish docs <base|--staged|--auto>：docs 非空且 changedFiles、changedDocs、impactedBy 任一非空时生成 review，未确认退出 1 并在 stderr 提醒，freshfish confirm <code>... 后退出 0；用法、图、Git、配置错误退出 2。go test ./... 覆盖分类、依赖传播、--auto 基线与文档复核门控。",
   "tools": [
     "go test ./...",
     "go vet ./...",
-    "go run ./cmd/freshfish docs HEAD",
-    "go run ./cmd/freshfish tests HEAD"
+    "go run ./cmd/freshfish docs --auto",
+    "go run ./cmd/freshfish confirm code.docs"
   ],
   "docs": [
     "README.md",
     "README.zh-CN.md",
     "skills/freshfish/SKILL.md",
-    "docs/superpowers/specs/2026-12-25-freshfish-logo-design.md"
+    "docs/superpowers/specs/2026-12-25-freshfish-logo-design.md",
+    "docs/superpowers/specs/2026-12-25-governance-v2-design.md",
+    "docs/superpowers/plans/2026-12-25-governance-v2.md",
+    "ARCHITECTURE.md"
   ],
   "tests": [
     "cmd/freshfish/main_test.go",
-    "cmd/freshfish/tests_gate_test.go",
     "cmd/freshfish/sync_test.go"
   ],
   "paths": [
     "internal/graph/docs.go",
     "cmd/freshfish/docs.go",
-    "cmd/freshfish/tests.go",
     "cmd/freshfish/sync.go",
     "docs/superpowers/"
   ],
@@ -32,6 +33,6 @@
     "run",
     "./cmd/freshfish",
     "docs",
-    "HEAD"
+    "--auto"
   ]
 }

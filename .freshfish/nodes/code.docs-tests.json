@@ -1,0 +1,35 @@
+{
+  "kind": "code",
+  "summary": "代码变更触发的测试复核提醒门禁命令与判定。",
+  "entry": "cmd/freshfish/tests.go 的 runTests 输出 changedFiles/changedTests/impactedBy、绑定测试与模块 duty/boundary，并按 .freshfish/confirmations/<code>.json 的摘要决定 confirmed；变更分类（docs 绑定→tests 绑定→归属，无 *_test.go 特判）、依赖传播与 --auto 基线复用 sync.go。",
+  "verify": "freshfish tests <base|--staged|--auto>：tests 非空且 changedFiles、changedTests、impactedBy 任一非空时生成 review，未确认退出 1 并输出提醒，freshfish confirm <code>... 后退出 0；用法/图/git/配置错误退出 2；不要求测试文件进入变更集，已归属但未绑定的 *_test.go 变更按源码变更处理；go test ./... 覆盖测试复核门控。",
+  "tools": [
+    "go test ./...",
+    "go vet ./...",
+    "go run ./cmd/freshfish tests --auto",
+    "go run ./cmd/freshfish confirm code.docs-tests"
+  ],
+  "docs": [
+    "README.md",
+    "README.zh-CN.md",
+    "skills/freshfish/SKILL.md",
+    "app/docs/guide/commands.md",
+    "app/docs/guide/doc-gate.md",
+    "app/docs/guide/hooks.md",
+    "ARCHITECTURE.md"
+  ],
+  "tests": [
+    "cmd/freshfish/tests_gate_test.go",
+    "cmd/freshfish/sync_test.go"
+  ],
+  "paths": [
+    "cmd/freshfish/tests.go"
+  ],
+  "command": [
+    "go",
+    "run",
+    "./cmd/freshfish",
+    "tests",
+    "--auto"
+  ]
+}

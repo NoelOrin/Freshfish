@@ -1,8 +1,8 @@
 {
   "kind": "business",
-  "summary": "对应代码变更时提醒 agent 复核文档，确认后才通过门控。",
-  "goal": "只要 code 节点覆盖的代码进入变更集，就给出绑定文档、doc 节点 owner/review 与模块 duty/boundary 提醒，未确认复核即阻断。",
-  "accept": "freshfish docs <base|--staged> 对未确认的代码变更退出 1 并输出提醒；agent 复核后运行 freshfish confirm，确认记录与当前状态摘要一致时退出 0。",
+  "summary": "源码、绑定文档或依赖影响面变化时提醒复核文档，确认后才通过门控。",
+  "goal": "变更文件按 docs 绑定→tests 绑定→Locate 归属分类；绑定文档变更记 changedDocs，直接源码变更记 changedFiles，上游 code 的源码变更沿 dependsOn 反向传播为 impactedBy（仅 changedDocs/changedTests 不传播）。命中的 code 给出绑定文档、doc 节点 owner/review 与模块 duty/boundary 提醒，未确认复核即阻断。",
+  "accept": "freshfish docs <base|--staged|--auto> 对未确认条目退出 1，报告 changedFiles/changedDocs/impactedBy 并输出提醒；--auto 按 FRESHFISH_BASE（空白忽略）、当前分支 @{upstream}、config.baseRef 解析基线；agent 复核后运行 freshfish confirm <code>...，对应 per-code 记录摘要一致时退出 0。",
   "refs": [
     "module.docs"
   ]

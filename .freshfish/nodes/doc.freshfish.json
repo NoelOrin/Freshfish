@@ -1,12 +1,13 @@
 {
   "kind": "doc",
-  "summary": "仓库级入口说明与外部 Agent 技能文档的文档节点。",
+  "summary": "仓库级入口说明、架构说明与外部 Agent 技能文档的文档节点。",
   "owner": "Freshfish 维护者",
-  "review": "命令语义、治理模型或接入流程变化时复核。",
+  "review": "命令语义、治理模型、架构或接入流程变化时复核。",
   "refs": [
     "code.cli",
     "code.graph",
     "code.docs",
+    "code.docs-tests",
     "code.docs-refs",
     "code.docs-lock",
     "code.docs-site",
@@ -16,6 +17,7 @@
     "README.md",
     "README.zh-CN.md",
     "AGENTS.md",
+    "ARCHITECTURE.md",
     "skills/"
   ]
 }

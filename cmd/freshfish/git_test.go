@@ -58,21 +58,48 @@ func TestGitChangedUsesMergeBase(t *testing.T) {
 	}
 }
 
-func TestGitChangedFiltersLockFile(t *testing.T) {
+func TestGitUpstream(t *testing.T) {
+	newGitGraph(t)
+	runGit(t, "branch", "base")
+	runGit(t, "branch", "--set-upstream-to=base")
+	got, ok := gitUpstream(context.Background())
+	if !ok || got != "base" {
+		t.Fatalf("gitUpstream = %q, %v; want base, true", got, ok)
+	}
+
+	// Without an upstream the lookup must report false rather than erroring.
+	runGit(t, "branch", "--unset-upstream")
+	if got, ok := gitUpstream(context.Background()); ok {
+		t.Fatalf("gitUpstream without tracking branch = %q, %v; want false", got, ok)
+	}
+}
+
+func TestGitChangedFiltersConfirmationRecords(t *testing.T) {
 	newGitGraph(t)
 	if err := os.WriteFile("cmd/ok/new.go", []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(".freshfish/docs.lock.json", []byte("{}"), 0o644); err != nil {
+	if err := os.MkdirAll(confirmationsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	record := confirmationPath("code.ok")
+	if err := os.WriteFile(record, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	connected, err := gitChanged(context.Background(), "HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
+	foundSource := false
 	for _, p := range connected {
-		if p == ".freshfish/docs.lock.json" {
-			t.Fatalf("generated lock file must be filtered out: %v", connected)
+		if isConfirmationPath(p) {
+			t.Fatalf("confirmation record must be filtered out: %v", connected)
 		}
+		if p == "cmd/ok/new.go" {
+			foundSource = true
+		}
+	}
+	if !foundSource {
+		t.Fatalf("real source change must remain: %v", connected)
 	}
 }

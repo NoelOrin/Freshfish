@@ -37,6 +37,16 @@
       "doc.freshfish"
     ]
   },
+  "ARCHITECTURE.md": {
+    "code": "code.cli",
+    "module": "module.cli",
+    "business": [
+      "business.validate-cli"
+    ],
+    "docs": [
+      "doc.freshfish"
+    ]
+  },
   "LICENSE": {
     "code": "code.cli",
     "module": "module.cli",
@@ -88,12 +98,18 @@
       "business.validate-cli"
     ]
   },
+  "cmd/freshfish/confirm.go": {
+    "code": "code.docs-lock",
+    "module": "module.docs-lock",
+    "business": [
+      "business.docs-lock"
+    ]
+  },
   "cmd/freshfish/docs.go": {
     "code": "code.docs",
     "module": "module.docs",
     "business": [
-      "business.docs-sync",
-      "business.docs-tests"
+      "business.docs-sync"
     ]
   },
   "cmd/freshfish/gitcontext.go": {
@@ -103,11 +119,11 @@
       "business.git-workflow"
     ]
   },
-  "cmd/freshfish/lock.go": {
-    "code": "code.docs-lock",
-    "module": "module.docs-lock",
+  "cmd/freshfish/markdown.go": {
+    "code": "code.docs-refs",
+    "module": "module.docs-refs",
     "business": [
-      "business.docs-lock"
+      "business.docs-refs"
     ]
   },
   "cmd/freshfish/refs.go": {
@@ -121,15 +137,13 @@
     "code": "code.docs",
     "module": "module.docs",
     "business": [
-      "business.docs-sync",
-      "business.docs-tests"
+      "business.docs-sync"
     ]
   },
   "cmd/freshfish/tests.go": {
-    "code": "code.docs",
-    "module": "module.docs",
+    "code": "code.docs-tests",
+    "module": "module.docs-tests",
     "business": [
-      "business.docs-sync",
       "business.docs-tests"
     ]
   },
@@ -137,8 +151,7 @@
     "code": "code.docs",
     "module": "module.docs",
     "business": [
-      "business.docs-sync",
-      "business.docs-tests"
+      "business.docs-sync"
     ],
     "docs": [
       "doc.docs-governance"
@@ -169,8 +182,7 @@
     "code": "code.docs",
     "module": "module.docs",
     "business": [
-      "business.docs-sync",
-      "business.docs-tests"
+      "business.docs-sync"
     ]
   },
   "lefthook.yml": {

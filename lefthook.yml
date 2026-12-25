@@ -5,6 +5,8 @@ pre-commit:
       run: go run ./cmd/freshfish docs --staged
     tests:
       run: go run ./cmd/freshfish tests --staged
+    refs:
+      run: go run ./cmd/freshfish refs
 
 pre-push:
   commands:

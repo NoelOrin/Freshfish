@@ -1,30 +1,32 @@
 {
   "kind": "code",
-  "summary": "docs lock 确认记录的写入与校验。",
-  "entry": "cmd/freshfish/lock.go：runConfirm 写 .freshfish/docs.lock.json，runLock 比对 docStateDigest（paths+docs 文件摘要）。",
-  "verify": "freshfish lock 退出码 0 表示每个 docs 绑定的 code 节点都有摘要匹配的确认记录；1 表示缺失或摘要变化；2 用法或执行错误。freshfish confirm 重新确认当前状态。",
+  "summary": "按 code 确认记录的写入（confirm）与校验（verify）。",
+  "entry": "cmd/freshfish/confirm.go：runConfirm/runConfirmWith 校验每个参数是存在的 code 节点，computeDigests 对 code 及其 dependsOn 传递闭包的归属文件加自身 docs/tests 绑定计算 sha256，writeConfirmation 原子写 .freshfish/confirmations/<code>.json；runVerify/runVerifyWith 检查所有 docs 或 tests 非空 code 的记录。",
+  "verify": "freshfish verify 退出 0 表示每个 docs/tests 非空 code 的记录存在且摘要匹配；1 表示缺失（missing confirmation）或摘要变化（digest changed），stderr 提示 run freshfish confirm <code>；2 表示用法、Git 或记录损坏等错误。freshfish confirm <code>... 支持一次确认多个 code，无参、参数不存在或非 code 均退出 2。",
   "tools": [
     "go test ./...",
     "go vet ./...",
-    "go run ./cmd/freshfish lock"
+    "go run ./cmd/freshfish verify",
+    "go run ./cmd/freshfish confirm code.docs-lock"
   ],
   "docs": [
     "README.md",
     "README.zh-CN.md",
     "skills/freshfish/SKILL.md",
     "app/docs/guide/commands.md",
-    "app/docs/guide/doc-gate.md"
+    "app/docs/guide/doc-gate.md",
+    "ARCHITECTURE.md"
   ],
   "paths": [
-    "cmd/freshfish/lock.go"
+    "cmd/freshfish/confirm.go"
   ],
   "command": [
     "go",
     "run",
     "./cmd/freshfish",
-    "lock"
+    "verify"
   ],
   "tests": [
-    "cmd/freshfish/lock_test.go"
+    "cmd/freshfish/confirm_test.go"
   ]
 }

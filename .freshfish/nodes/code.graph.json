@@ -1,9 +1,9 @@
 {
   "kind": "code",
   "summary": "图定义、索引与图引擎的实现及测试。",
-  "entry": "graph.go 是节点模型、校验与索引，workflow.go 是编排执行与 Mermaid 生成；测试是同目录的 _test.go。",
-  "verify": "freshfish check 校验图定义与索引；失败即说明声明与索引不一致，或图存在断链与归属冲突。",
-  "body": "节点文件上限 16384 字节；改路径后用 freshfish index 重建索引再提交。",
+  "entry": "graph.go 是节点模型、严格解码、单节点与跨节点校验及索引；pattern.go 编译 glob 并实现 Locator 归属优先级；config.go 读取并校验 .freshfish/config.json；docs.go 提供 Bindings、Depends、CodeModules；workflow.go 负责事件调度、RunSpec（command/dir/timeout）解析与 Mermaid 生成；测试是同目录的 _test.go。",
+  "verify": "freshfish check 校验图定义、仓库配置与 paths.json 索引；退出 2 表示图非法、配置非法或索引过期；缺 docs/tests 键、重复或越界 pattern、module 重复拥有 code、step.code 不匹配或无 command、dependsOn 自引用等均在此报错。",
+  "body": "节点文件与 config.json 上限 65536 字节；paths 支持精确文件、尾部 / 目录前缀与 glob（* 不跨 /、? 单字符、** 可跨 /、**/ 匹配零层目录）；改路径或节点后用 freshfish index 重建 paths.json 再提交。module 可拥有 1–128 个 code；code 的 docs/tests 键必须显式出现，空数组表示作者显式声明无绑定。",
   "tools": [
     "go test ./internal/graph/",
     "go vet ./...",
@@ -13,7 +13,8 @@
     "README.md",
     "README.zh-CN.md",
     "AGENTS.md",
-    "skills/freshfish/SKILL.md"
+    "skills/freshfish/SKILL.md",
+    "ARCHITECTURE.md"
   ],
   "paths": [
     ".freshfish/",
@@ -26,6 +27,7 @@
     "check"
   ],
   "tests": [
-    "internal/graph/graph_test.go"
+    "internal/graph/graph_test.go",
+    "internal/graph/pattern_test.go"
   ]
 }

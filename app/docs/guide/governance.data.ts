@@ -11,7 +11,7 @@ export interface LayerRow {
 }
 
 // Structural keys are not knowledge: these describe wiring, not what the layer must know.
-const structural = new Set(['kind', 'summary', 'body', 'tools', 'docs', 'refs', 'paths', 'command', 'start', 'steps'])
+const structural = new Set(['kind', 'summary', 'body', 'tools', 'docs', 'tests', 'refs', 'paths', 'command', 'dependsOn', 'dir', 'timeout', 'code', 'start', 'steps'])
 const order = ['workflow', 'business', 'module', 'code', 'doc']
 const nodesDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../.freshfish/nodes')
 

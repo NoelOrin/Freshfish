@@ -6,51 +6,64 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 const IndexFile = "paths.json"
 
 const (
-	maxItems     = 32
-	maxSummary   = 512
-	maxKnowledge = 512
-	maxBody      = 4096
-	maxTool      = 128
+	maxItems      = 128
+	maxTools      = 64
+	maxSummary    = 2048
+	maxKnowledge  = 4096
+	maxBody       = 16384
+	maxTool       = 256
+	maxNodeFile   = 65536
+	maxConfigFile = 65536
 )
 
 // Store reads node files concurrently during Build, so FS must be safe for concurrent use.
 type Store struct{ FS fs.FS }
 type Node struct {
-	Kind     string          `json:"kind"`
-	Summary  string          `json:"summary"`
-	Trigger  string          `json:"trigger,omitempty"`
-	Gate     string          `json:"gate,omitempty"`
-	Goal     string          `json:"goal,omitempty"`
-	Accept   string          `json:"accept,omitempty"`
-	Duty     string          `json:"duty,omitempty"`
-	Boundary string          `json:"boundary,omitempty"`
-	Entry    string          `json:"entry,omitempty"`
-	Verify   string          `json:"verify,omitempty"`
-	Owner    string          `json:"owner,omitempty"`
-	Review   string          `json:"review,omitempty"`
-	Body     string          `json:"body,omitempty"`
-	Tools    []string        `json:"tools,omitempty"`
-	Docs     []string        `json:"docs,omitempty"`
-	Tests    []string        `json:"tests,omitempty"`
-	Refs     []string        `json:"refs,omitempty"`
-	Paths    []string        `json:"paths,omitempty"`
-	Command  []string        `json:"command,omitempty"`
-	Start    string          `json:"start,omitempty"`
-	Steps    map[string]Step `json:"steps,omitempty"`
+	Kind      string          `json:"kind"`
+	Summary   string          `json:"summary"`
+	Trigger   string          `json:"trigger,omitempty"`
+	Gate      string          `json:"gate,omitempty"`
+	Goal      string          `json:"goal,omitempty"`
+	Accept    string          `json:"accept,omitempty"`
+	Duty      string          `json:"duty,omitempty"`
+	Boundary  string          `json:"boundary,omitempty"`
+	Entry     string          `json:"entry,omitempty"`
+	Verify    string          `json:"verify,omitempty"`
+	Owner     string          `json:"owner,omitempty"`
+	Review    string          `json:"review,omitempty"`
+	Body      string          `json:"body,omitempty"`
+	Tools     []string        `json:"tools,omitempty"`
+	Docs      []string        `json:"docs,omitempty"`
+	Tests     []string        `json:"tests,omitempty"`
+	Refs      []string        `json:"refs,omitempty"`
+	Paths     []string        `json:"paths,omitempty"`
+	Command   []string        `json:"command,omitempty"`
+	DependsOn []string        `json:"dependsOn,omitempty"`
+	Dir       string          `json:"dir,omitempty"`
+	Timeout   string          `json:"timeout,omitempty"`
+	Start     string          `json:"start,omitempty"`
+	Steps     map[string]Step `json:"steps,omitempty"`
+
+	// id is the node file name; docsPresent/testsPresent record whether the
+	// corresponding JSON keys existed, even when their value is an empty array.
+	id           string
+	docsPresent  bool
+	testsPresent bool
 }
 
 type Step struct {
 	Business string `json:"business"`
+	Code     string `json:"code"`
 	Pass     string `json:"pass"`
 	Fail     string `json:"fail"`
 }
@@ -89,44 +102,80 @@ func ID(s string) bool {
 func RepoPath(s string) bool {
 	return s != "." && fs.ValidPath(s) && !strings.ContainsAny(s, "\\:\x00\r\n")
 }
-func read[T any](s Store, name string, limit int64) (T, error) {
-	var out T
+func readBytes(s Store, name string, limit int64) ([]byte, error) {
 	info, err := fs.Stat(s.FS, name)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > limit {
-		return out, fmt.Errorf("%s: invalid file or size exceeds %d bytes", name, limit)
+		return nil, fmt.Errorf("%s: invalid file or size exceeds %d bytes", name, limit)
 	}
 	b, err := fs.ReadFile(s.FS, name)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	if int64(len(b)) > limit {
-		return out, fmt.Errorf("%s: exceeds size limit", name)
+		return nil, fmt.Errorf("%s: exceeds size limit", name)
 	}
+	return b, nil
+}
+
+// decodeJSON strictly decodes one JSON value: unknown fields and trailing
+// bytes after the value are rejected.
+func decodeJSON(b []byte, out any) error {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	if err = d.Decode(&out); err != nil {
-		return out, fmt.Errorf("%s: %w", name, err)
+	if err := d.Decode(out); err != nil {
+		return err
 	}
 	if rest := bytes.TrimSpace(b[d.InputOffset():]); len(rest) > 0 {
-		return out, fmt.Errorf("%s: trailing data", name)
+		return errors.New("trailing data")
+	}
+	return nil
+}
+
+func read[T any](s Store, name string, limit int64) (T, error) {
+	var out T
+	b, err := readBytes(s, name, limit)
+	if err != nil {
+		return out, err
+	}
+	if err := decodeJSON(b, &out); err != nil {
+		return out, fmt.Errorf("%s: %w", name, err)
 	}
 	return out, nil
 }
+
 func (s Store) Node(id string) (Node, error) {
 	if !ID(id) {
 		return Node{}, fmt.Errorf("invalid node ID %q", id)
 	}
 	file := "nodes/" + id + ".json"
-	n, e := read[Node](s, file, 16384)
-	if e == nil {
-		if e = n.validate(); e != nil {
-			e, n = fmt.Errorf("%s: %w", file, e), Node{}
-		}
+	b, err := readBytes(s, file, maxNodeFile)
+	if err != nil {
+		return Node{}, err
 	}
-	return n, e
+	// Key presence is checked on the raw object: an explicit empty array
+	// counts as declared, while a missing key must fail validation.
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return Node{}, fmt.Errorf("%s: %w", file, err)
+	}
+	var n Node
+	if err := decodeJSON(b, &n); err != nil {
+		return Node{}, fmt.Errorf("%s: %w", file, err)
+	}
+	n.id = id
+	if _, ok := keys["docs"]; ok {
+		n.docsPresent = true
+	}
+	if _, ok := keys["tests"]; ok {
+		n.testsPresent = true
+	}
+	if e := n.validate(); e != nil {
+		return Node{}, fmt.Errorf("%s: %w", file, e)
+	}
+	return n, nil
 }
 
 // validate checks one node definition on its own; cross-node references belong to Build.
@@ -134,13 +183,31 @@ func (n Node) validate() error {
 	if strings.TrimSpace(n.Summary) == "" || len(n.Summary) > maxSummary {
 		return fmt.Errorf("add a nonempty summary (max %d bytes)", maxSummary)
 	}
-	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems || len(n.Command) > maxItems || len(n.Docs) > maxItems || len(n.Tests) > maxItems {
+	if len(n.Refs) > maxItems || len(n.Steps) > maxItems || len(n.Paths) > maxItems ||
+		len(n.Command) > maxItems || len(n.Docs) > maxItems || len(n.Tests) > maxItems ||
+		len(n.DependsOn) > maxItems {
 		return errors.New("too many entries")
 	}
 	for _, ref := range n.Refs {
 		if !ID(ref) {
 			return errors.New("invalid reference " + ref)
 		}
+	}
+	if n.Kind == "code" && (!n.docsPresent || !n.testsPresent) {
+		return errors.New("code requires docs and tests keys (use empty arrays to declare none)")
+	}
+	seenDep := map[string]bool{}
+	for _, dep := range n.DependsOn {
+		if !ID(dep) {
+			return errors.New("invalid dependsOn reference " + dep)
+		}
+		if dep == n.id {
+			return errors.New("dependsOn must not reference the node itself")
+		}
+		if seenDep[dep] {
+			return errors.New("duplicate dependsOn reference " + dep)
+		}
+		seenDep[dep] = true
 	}
 	if len(n.Docs) != 0 && n.Kind != "code" {
 		return errors.New("docs belong to code nodes")
@@ -179,21 +246,37 @@ func (n Node) validate() error {
 		if e := n.validateFlow(); e != nil {
 			return e
 		}
-	case "business", "module":
+	case "business":
 		if len(n.Refs) != 1 || len(n.Paths)+len(n.Command)+len(n.Steps) != 0 || n.Start != "" {
-			return errors.New("requires exactly one reference to the next layer")
+			return errors.New("business requires exactly one module reference")
+		}
+	case "module":
+		if len(n.Refs) < 1 || len(n.Paths)+len(n.Command)+len(n.Steps) != 0 || n.Start != "" {
+			return errors.New("module requires 1..128 code references")
 		}
 	case "code":
-		if len(n.Paths) == 0 || len(n.Command) == 0 || strings.TrimSpace(n.Command[0]) == "" || len(n.Refs)+len(n.Steps) != 0 || n.Start != "" {
-			return errors.New("requires paths and a command")
+		if len(n.Paths) == 0 || len(n.Refs)+len(n.Steps) != 0 || n.Start != "" {
+			return errors.New("code requires paths")
 		}
 		for _, p := range n.Paths {
 			if !RepoPath(strings.TrimSuffix(p, "/")) {
 				return errors.New("invalid path " + p)
 			}
 		}
-		if len(n.Tools) > maxItems {
-			return fmt.Errorf("too many tools (max %d)", maxItems)
+		if len(n.Command) > 0 && !ValidCommandName(n.Command[0]) {
+			return fmt.Errorf("invalid command name %q", n.Command[0])
+		}
+		if n.Dir != "" && !RepoPath(n.Dir) {
+			return fmt.Errorf("invalid dir %q", n.Dir)
+		}
+		if n.Timeout != "" {
+			d, err := time.ParseDuration(n.Timeout)
+			if err != nil || d <= 0 {
+				return fmt.Errorf("invalid timeout %q", n.Timeout)
+			}
+		}
+		if len(n.Tools) > maxTools {
+			return fmt.Errorf("too many tools (max %d)", maxTools)
 		}
 		for _, tool := range n.Tools {
 			if strings.TrimSpace(tool) == "" {
@@ -272,24 +355,6 @@ func (s Store) Events() (map[string]string, error) {
 	return read[map[string]string](s, "events.json", 65536)
 }
 func (s Store) Index() (Index, error) { return read[Index](s, IndexFile, 8<<20) }
-func (i Index) Locate(p string) (Match, bool) {
-	if !RepoPath(p) {
-		return Match{}, false
-	}
-	if m, ok := i[p]; ok {
-		return m, true
-	}
-	for p != "." {
-		if m, ok := i[p+"/"]; ok {
-			return m, true
-		}
-		if m, ok := i[p]; ok {
-			return m, true
-		}
-		p = path.Dir(p)
-	}
-	return Match{}, false
-}
 func (s Store) Build() (Index, error) {
 	entries, e := fs.ReadDir(s.FS, "nodes")
 	if e != nil {
@@ -343,17 +408,18 @@ func (s Store) Build() (Index, error) {
 			return nil, fmt.Errorf("events.json: %q does not reference a workflow: %q", event, id)
 		}
 	}
+	// Repository config is validated before any cross-node reference check;
+	// a missing config file is the zero value and is valid.
+	if _, err := s.Config(); err != nil {
+		return nil, err
+	}
+	// module refs form the code→module ownership map. Every code must have
+	// exactly one owner; businesses map to their owning module.
 	modules := map[string]string{}
 	businesses := map[string][]string{}
 	for _, id := range ids {
 		n := nodes[id]
 		switch n.Kind {
-		case "workflow":
-			for _, step := range n.Steps {
-				if nodes[step.Business].Kind != "business" {
-					return nil, fmt.Errorf("%s: expected business %q", id, step.Business)
-				}
-			}
 		case "business":
 			ref := n.Refs[0]
 			if nodes[ref].Kind != "module" {
@@ -361,19 +427,61 @@ func (s Store) Build() (Index, error) {
 			}
 			businesses[ref] = append(businesses[ref], id)
 		case "module":
-			ref := n.Refs[0]
-			if nodes[ref].Kind != "code" {
-				return nil, fmt.Errorf("%s: expected code %q", id, ref)
+			for _, codeID := range n.Refs {
+				if nodes[codeID].Kind != "code" {
+					return nil, fmt.Errorf("%s: expected code %q", id, codeID)
+				}
+				if prior := modules[codeID]; prior != "" {
+					return nil, fmt.Errorf("%s: code %q already owned by %s", id, codeID, prior)
+				}
+				modules[codeID] = id
 			}
-			if prior := modules[ref]; prior != "" {
-				return nil, fmt.Errorf("%s: code %q already owned by %s", id, ref, prior)
-			}
-			modules[ref] = id
 		case "doc":
 			for _, ref := range n.Refs {
 				if nodes[ref].Kind != "code" {
 					return nil, fmt.Errorf("%s: expected code %q", id, ref)
 				}
+			}
+		case "code":
+			for _, dep := range n.DependsOn {
+				if nodes[dep].Kind != "code" {
+					return nil, fmt.Errorf("%s: dependsOn %q must reference a code node", id, dep)
+				}
+			}
+		}
+	}
+	// Workflow steps select a code owned by the step's business module and
+	// that code must declare a command. Steps are checked in id order so the
+	// first error is deterministic.
+	for _, id := range ids {
+		n := nodes[id]
+		if n.Kind != "workflow" {
+			continue
+		}
+		stepIDs := make([]string, 0, len(n.Steps))
+		for sid := range n.Steps {
+			stepIDs = append(stepIDs, sid)
+		}
+		slices.Sort(stepIDs)
+		for _, sid := range stepIDs {
+			step := n.Steps[sid]
+			bn, ok := nodes[step.Business]
+			if !ok || bn.Kind != "business" {
+				return nil, fmt.Errorf("%s: step %s: expected business %q", id, sid, step.Business)
+			}
+			if step.Code == "" {
+				return nil, fmt.Errorf("%s: step %s: missing code", id, sid)
+			}
+			cn, ok := nodes[step.Code]
+			if !ok || cn.Kind != "code" {
+				return nil, fmt.Errorf("%s: step %s: expected code %q", id, sid, step.Code)
+			}
+			moduleID := bn.Refs[0]
+			if modules[step.Code] != moduleID {
+				return nil, fmt.Errorf("%s: step %s: code %q is not owned by module %q", id, sid, step.Code, moduleID)
+			}
+			if len(cn.Command) == 0 || strings.TrimSpace(cn.Command[0]) == "" {
+				return nil, fmt.Errorf("%s: step %s: code %q requires a nonempty command", id, sid, step.Code)
 			}
 		}
 	}
@@ -402,6 +510,10 @@ func (s Store) Build() (Index, error) {
 			output[p] = Match{Code: id, Module: mod, Business: slices.Clone(bs)}
 		}
 	}
+	loc, err := NewLocator(output)
+	if err != nil {
+		return nil, err
+	}
 	docOwners := map[string]string{}
 	for _, id := range ids {
 		n := nodes[id]
@@ -412,21 +524,7 @@ func (s Store) Build() (Index, error) {
 			if prior, ok := docOwners[p]; ok {
 				return nil, fmt.Errorf("doc path %q claimed by %s and %s", p, prior, id)
 			}
-			key := p
-			if _, ok := output[key]; !ok {
-				for q := p; q != "."; {
-					if _, ok := output[q]; ok {
-						key = q
-						break
-					}
-					if _, ok := output[q+"/"]; ok {
-						key = q + "/"
-						break
-					}
-					q = path.Dir(q)
-				}
-			}
-			m, ok := output[key]
+			key, m, ok := loc.locateDeclared(p)
 			if !ok {
 				return nil, fmt.Errorf("%s: doc path %q has no code owner", id, p)
 			}

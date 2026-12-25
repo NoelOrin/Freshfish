@@ -1,9 +1,9 @@
 {
   "kind": "module",
-  "summary": "承接命令参数与内置帮助，呈现节点摘要和执行结果，并将进程退出状态映射为业务结果。",
-  "duty": "校验参数与 arity，输出英文内置帮助，把节点、索引、编排和触发结果编码为 JSON 或 Mermaid，并把退出状态映射为 0、1、2。",
-  "boundary": "不解析也不校验图内容，不决定业务含义；只调 internal/graph 的公开 API，出错原样进 stderr。",
-  "body": "help/-h/--help 与 help <command> 只读命令元数据，不读治理图；trigger 把子命令输出透传到 stderr，stdout 只留终态 JSON；blocked 映射退出码 1，配置或执行错误为 2。",
+  "summary": "承接命令参数、内置帮助与进程执行：JSON/Mermaid 输出、退出码映射、trigger 外部 allowlist 与 dir/timeout。",
+  "duty": "校验参数与 arity，输出英文内置帮助，把节点、索引、门禁报告与触发结果编码为 JSON 或 Mermaid，并把退出状态映射为 0、1、2；trigger 经 allow.go 汇总内置 {go,true,false}、用户配置 freshfish/config.json 的 allow 与 FRESHFISH_ALLOW（逗号分隔），按 code 声明的 dir、timeout 直接 exec 执行，不经 shell。",
+  "boundary": "不解析也不校验图内容，不决定业务含义；只调 internal/graph 的公开 API，出错原样进 stderr。仓库内 .freshfish/config.json 不能授权 trigger 命令（未知字段直接报错）；未授权命令、可执行文件不存在、dir 非法或外部取消退出 2，超时与非零退出按步骤失败沿 fail 边处理（blocked，退出 1）。",
+  "body": "help/-h/--help 与 help <command> 只读命令元数据，不读治理图；trigger 子进程 stdout/stderr 汇入 stderr，stdout 只留终态 JSON，超时时 stderr 记 step <id>: timeout；confirm <code>... 支持一次确认多个 code，verify 校验 per-code 记录；docs/tests 支持 <base|--staged|--auto>；blocked 映射退出码 1，用法、图、配置或执行错误为 2。",
   "refs": [
     "code.cli"
   ]

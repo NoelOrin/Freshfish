@@ -108,10 +108,13 @@ func splitNames(out []byte) []string {
 	return paths
 }
 
-func filterLock(paths []string) []string {
+// filterGenerated removes per-code confirmation records from change sets.
+// The full git file list (gitFiles) is intentionally not filtered: digest
+// computation excludes confirmation paths itself.
+func filterGenerated(paths []string) []string {
 	result := make([]string, 0, len(paths))
 	for _, p := range paths {
-		if p != docsLockPath {
+		if !isConfirmationPath(p) {
 			result = append(result, p)
 		}
 	}
@@ -143,7 +146,7 @@ func (g *gitContext) changed(ctx context.Context, base string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	return filterLock(append(splitNames(diff), splitNames(others)...)), nil
+	return filterGenerated(append(splitNames(diff), splitNames(others)...)), nil
 }
 
 func (g *gitContext) staged(ctx context.Context) ([]string, error) {
@@ -151,7 +154,7 @@ func (g *gitContext) staged(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return filterLock(splitNames(out)), nil
+	return filterGenerated(splitNames(out)), nil
 }
 
 func (g *gitContext) repoSlug(ctx context.Context) string {
@@ -242,4 +245,23 @@ func gitRepoSlug(ctx context.Context) string {
 		return ""
 	}
 	return g.repoSlug(ctx)
+}
+
+// gitUpstream reports the current branch's symbolic upstream (e.g.
+// origin/main). Any git failure, including a branch without an upstream,
+// yields ok=false so --auto can fall through to config.baseRef.
+func gitUpstream(ctx context.Context) (string, bool) {
+	g, err := cachedGit(ctx)
+	if err != nil {
+		return "", false
+	}
+	out, err := g.run(ctx, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+	if err != nil {
+		return "", false
+	}
+	name := strings.TrimSpace(string(out))
+	if name == "" {
+		return "", false
+	}
+	return name, true
 }

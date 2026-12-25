@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"freshfish/internal/graph"
 )
@@ -96,6 +97,7 @@ func TestUsageErrors(t *testing.T) {
 		{"unknown command", []string{"bogus"}},
 		{"missing argument", []string{"show"}},
 		{"locate-many without paths", []string{"locate-many"}},
+		{"confirm without code", []string{"confirm"}},
 		{"extra argument", []string{"index", "extra"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,7 +110,7 @@ func TestUsageErrors(t *testing.T) {
 }
 
 func TestHelp(t *testing.T) {
-	commands := []string{"events", "show", "locate", "locate-many", "index", "check", "graph", "trigger", "docs", "tests", "refs", "confirm", "lock"}
+	commands := []string{"events", "show", "locate", "locate-many", "index", "check", "graph", "trigger", "docs", "tests", "refs", "confirm", "verify"}
 	for _, args := range [][]string{{"help"}, {"-h"}, {"--help"}} {
 		var out, stderr bytes.Buffer
 		if code := run(args, &out, &stderr); code != 0 || stderr.Len() != 0 {
@@ -123,7 +125,7 @@ func TestHelp(t *testing.T) {
 }
 
 func TestCommandHelp(t *testing.T) {
-	for _, name := range []string{"events", "show", "locate", "locate-many", "index", "check", "graph", "trigger", "docs", "tests", "refs", "confirm", "lock"} {
+	for _, name := range []string{"events", "show", "locate", "locate-many", "index", "check", "graph", "trigger", "docs", "tests", "refs", "confirm", "verify"} {
 		var out, stderr bytes.Buffer
 		if code := run([]string{"help", name}, &out, &stderr); code != 0 || stderr.Len() != 0 {
 			t.Fatalf("help %s = %d, stderr %q", name, code, stderr.String())
@@ -163,6 +165,7 @@ func TestLefthookConfig(t *testing.T) {
 	for _, want := range []string{
 		"go run ./cmd/freshfish docs --staged",
 		"go run ./cmd/freshfish tests --staged",
+		"go run ./cmd/freshfish refs",
 	} {
 		if !strings.Contains(preCommit, want) {
 			t.Errorf("pre-commit missing %q", want)
@@ -254,6 +257,7 @@ func TestCheckRejectsStaleIndex(t *testing.T) {
 }
 
 func TestTriggerExitCodes(t *testing.T) {
+	isolateUserConfig(t)
 	newGraph(t)
 	var out, stderr bytes.Buffer
 	if code := run([]string{"trigger", "ok"}, &out, &stderr); code != 0 || !strings.Contains(out.String(), `"passed"`) {
@@ -263,6 +267,110 @@ func TestTriggerExitCodes(t *testing.T) {
 	stderr.Reset()
 	if code := run([]string{"trigger", "no"}, &out, &stderr); code != 1 || !strings.Contains(out.String(), "blocked") {
 		t.Fatalf("blocked: %d, %q, %q", code, out.String(), stderr.String())
+	}
+}
+
+func TestTriggerRejectsUnallowedCommand(t *testing.T) {
+	isolateUserConfig(t)
+	newGraph(t)
+	updateCodeOK(t, func(node map[string]any) {
+		node["command"] = []string{"npm", "test"}
+	})
+	var out, stderr bytes.Buffer
+	if code := run([]string{"trigger", "ok"}, &out, &stderr); code != 2 {
+		t.Fatalf("unallowed command: exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "not allowed") {
+		t.Fatalf("stderr must contain \"not allowed\": %q", stderr.String())
+	}
+}
+
+func TestTriggerDirAndTimeout(t *testing.T) {
+	t.Run("timeout blocks the step", func(t *testing.T) {
+		isolateUserConfig(t)
+		t.Setenv("FRESHFISH_ALLOW", "sleep")
+		newGraph(t)
+		updateCodeOK(t, func(node map[string]any) {
+			node["command"] = []string{"sleep", "5"}
+			node["timeout"] = "100ms"
+		})
+		var out, stderr bytes.Buffer
+		start := time.Now()
+		code := run([]string{"trigger", "ok"}, &out, &stderr)
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Fatalf("timeout did not stop sleep promptly (took %v)", elapsed)
+		}
+		if code != 1 || !strings.Contains(out.String(), "blocked") {
+			t.Fatalf("timeout: exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "step run: timeout") {
+			t.Fatalf("stderr must note the timeout: %q", stderr.String())
+		}
+	})
+
+	t.Run("missing dir is a start error", func(t *testing.T) {
+		isolateUserConfig(t)
+		newGraph(t)
+		updateCodeOK(t, func(node map[string]any) {
+			node["dir"] = "does-not-exist"
+		})
+		var out, stderr bytes.Buffer
+		if code := run([]string{"trigger", "ok"}, &out, &stderr); code != 2 {
+			t.Fatalf("missing dir: exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+		}
+	})
+
+	t.Run("escaping dir is rejected by node validation", func(t *testing.T) {
+		isolateUserConfig(t)
+		newGraph(t)
+		updateCodeOK(t, func(node map[string]any) {
+			node["dir"] = "../x"
+		})
+		var out, stderr bytes.Buffer
+		if code := run([]string{"trigger", "ok"}, &out, &stderr); code != 2 {
+			t.Fatalf("escaping dir: exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+		}
+	})
+}
+
+func TestRepoConfigCannotAllowCommands(t *testing.T) {
+	isolateUserConfig(t)
+	newGraph(t)
+	if err := os.WriteFile(".freshfish/config.json", []byte(`{"allow":["npm"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"check"}, {"trigger", "ok"}} {
+		var out, stderr bytes.Buffer
+		if code := run(args, &out, &stderr); code != 2 {
+			t.Fatalf("%v: exit %d, out %q, stderr %q", args, code, out.String(), stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "allow") {
+			t.Fatalf("%v: stderr must reject the repository allow field: %q", args, stderr.String())
+		}
+	}
+}
+
+// updateCodeOK rewrites code.ok.json in the current graph. The derived index
+// is intentionally not rebuilt: trigger resolves nodes directly and the tests
+// only need the execution fields to change.
+func updateCodeOK(t *testing.T, mutate func(map[string]any)) {
+	t.Helper()
+	path := filepath.Join(".freshfish", "nodes", "code.ok.json")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var node map[string]any
+	if err := json.Unmarshal(b, &node); err != nil {
+		t.Fatal(err)
+	}
+	mutate(node)
+	out, err := json.MarshalIndent(node, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -317,8 +425,8 @@ func TestDocsReviewGate(t *testing.T) {
 	}{
 		{"code-only", []string{"cmd/ok/new.go"}, `"confirmed":false`, 1},
 		{"code-and-doc", []string{"cmd/ok/new.go", "docs/ok.md"}, `"confirmed":false`, 1},
-		{"doc-only", []string{"docs/ok.md"}, `"reviews":[]`, 0},
-		{"test-only", []string{"cmd/ok/x_test.go"}, `"reviews":[]`, 0},
+		{"doc-only", []string{"docs/ok.md"}, `"changedDocs":["docs/ok.md"]`, 1},
+		{"bound-test-only", []string{"cmd/ok/x_test.go"}, `"reviews":[]`, 0},
 		{"space-path", []string{"cmd/ok/sp ace/new.go"}, `"docs":["docs/ok.md"]`, 1},
 		{"unowned", []string{"internal/x.go"}, `"reviews":[]`, 0},
 	} {
@@ -376,6 +484,52 @@ func TestDocsReviewIncludesDocNodeKnowledge(t *testing.T) {
 	}
 }
 
+// TestDocsGateImpactPropagation: code.no depends on code.ok, so a source
+// change in code.ok puts code.no's bound docs into the review with
+// impactedBy=["code.ok"] even though code.no's own files did not change.
+func TestDocsGateImpactPropagation(t *testing.T) {
+	newGraph(t)
+	rewriteCodeNo(t, []string{"docs/no.md"}, []string{"cmd/no/x_test.go"}, []string{"code.ok"})
+	if err := os.WriteFile("docs/no.md", []byte("# no\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("cmd/no", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("cmd/no/x_test.go", []byte("package no\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	code := runDocsWith(context.Background(), testStore(t), &out, &stderr, "HEAD",
+		func(context.Context, string) ([]string, error) { return []string{"cmd/ok/new.go"}, nil },
+		confirmState(false))
+	if code != 1 {
+		t.Fatalf("exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+	}
+	report := out.String()
+	if !strings.Contains(report, `"code":"code.no"`) ||
+		!strings.Contains(report, `"impactedBy":["code.ok"]`) {
+		t.Fatalf("downstream code.no review must carry impactedBy: %q", report)
+	}
+	if !strings.Contains(report, `"changedDocs":[]`) {
+		t.Fatalf("changedDocs must be an empty array, got: %q", report)
+	}
+	if strings.Contains(report, `"impactedBy":[]`) {
+		t.Fatalf("empty impactedBy must be omitted: %q", report)
+	}
+
+	// The tests gate propagates the same way.
+	out.Reset()
+	stderr.Reset()
+	code = runTestsWith(context.Background(), testStore(t), &out, &stderr, "HEAD",
+		func(context.Context, string) ([]string, error) { return []string{"cmd/ok/new.go"}, nil },
+		confirmState(false))
+	if code != 1 || !strings.Contains(out.String(), `"code":"code.no"`) ||
+		!strings.Contains(out.String(), `"impactedBy":["code.ok"]`) {
+		t.Fatalf("tests gate impact: exit %d, out %q, stderr %q", code, out.String(), stderr.String())
+	}
+}
+
 // TestGitChanged proves the one path the fake cannot: what git actually reports.
 func TestGitChanged(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -425,16 +579,16 @@ func newGraph(t *testing.T) {
 	root := t.TempDir()
 	for name, body := range map[string]string{
 		".freshfish/events.json":            `{"ok":"workflow.ok","no":"workflow.no"}`,
-		".freshfish/nodes/workflow.ok.json": `{"kind":"workflow","summary":"always passes","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.ok","pass":"passed","fail":"blocked"}}}`,
+		".freshfish/nodes/workflow.ok.json": `{"kind":"workflow","summary":"always passes","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.ok","code":"code.ok","pass":"passed","fail":"blocked"}}}`,
 		".freshfish/nodes/business.ok.json": `{"kind":"business","summary":"passing business","goal":"pass","accept":"passed","refs":["module.ok"]}`,
 		".freshfish/nodes/module.ok.json":   `{"kind":"module","summary":"passing module","duty":"pass","boundary":"nothing","refs":["code.ok"]}`,
 		".freshfish/nodes/code.ok.json":     `{"kind":"code","summary":"passing command","entry":"true","verify":"always passes","paths":["cmd/ok/"],"command":["true"],"docs":["docs/ok.md"],"tests":["cmd/ok/x_test.go"]}`,
 		"docs/ok.md":                        "# ok\n",
 		"cmd/ok/x_test.go":                  "package ok\n",
-		".freshfish/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.no","pass":"passed","fail":"blocked"}}}`,
+		".freshfish/nodes/workflow.no.json": `{"kind":"workflow","summary":"always blocks","trigger":"test","gate":"pass or block","start":"run","steps":{"run":{"business":"business.no","code":"code.no","pass":"passed","fail":"blocked"}}}`,
 		".freshfish/nodes/business.no.json": `{"kind":"business","summary":"blocking business","goal":"fail","accept":"failed","refs":["module.no"]}`,
 		".freshfish/nodes/module.no.json":   `{"kind":"module","summary":"blocking module","duty":"fail","boundary":"nothing","refs":["code.no"]}`,
-		".freshfish/nodes/code.no.json":     `{"kind":"code","summary":"failing command","entry":"false","verify":"always fails","paths":["cmd/no/",".freshfish/","docs/"],"command":["false"]}`,
+		".freshfish/nodes/code.no.json":     `{"kind":"code","summary":"failing command","entry":"false","verify":"always fails","paths":["cmd/no/",".freshfish/","docs/"],"command":["false"],"docs":[],"tests":[]}`,
 	} {
 		file := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -452,4 +606,38 @@ func newGraph(t *testing.T) {
 	if err := os.WriteFile(".freshfish/paths.json", out.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// rewriteCodeNo replaces the shared fixture's code.no node with explicit doc
+// and test bindings and optional dependsOn edges, then regenerates the index.
+func rewriteCodeNo(t *testing.T, docs, tests, dependsOn []string) {
+	t.Helper()
+	node := map[string]any{
+		"kind":    "code",
+		"summary": "failing command",
+		"entry":   "false",
+		"verify":  "always fails",
+		"paths":   []string{"cmd/no/", ".freshfish/", "docs/"},
+		"command": []string{"false"},
+		"docs":    nonNilStrings(docs),
+		"tests":   nonNilStrings(tests),
+	}
+	if len(dependsOn) > 0 {
+		node["dependsOn"] = dependsOn
+	}
+	b, err := json.MarshalIndent(node, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".freshfish/nodes/code.no.json", append(b, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rebuildIndex(t)
+}
+
+func nonNilStrings(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	return in
 }

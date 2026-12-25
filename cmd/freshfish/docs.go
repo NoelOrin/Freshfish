@@ -28,6 +28,8 @@ type moduleReview struct {
 type docReview struct {
 	Code         string          `json:"code"`
 	ChangedFiles []string        `json:"changedFiles"`
+	ChangedDocs  []string        `json:"changedDocs"`
+	ImpactedBy   []string        `json:"impactedBy,omitempty"`
 	Docs         []string        `json:"docs"`
 	DocNodes     []docNodeReview `json:"docNodes"`
 	Module       *moduleReview   `json:"module,omitempty"`
@@ -47,9 +49,9 @@ type confirmFunc func(context.Context, graph.Store, changeScope) (map[string]boo
 // blocks (exit 1) until the review is confirmed via freshfish confirm.
 func runDocs(ctx context.Context, s graph.Store, stdout, stderr io.Writer, base string) int {
 	if base == "--staged" {
-		return runDocsWith(ctx, s, stdout, stderr, "--staged", stagedChanged, confirmedByLock)
+		return runDocsWith(ctx, s, stdout, stderr, "--staged", stagedChanged, confirmedByRecords)
 	}
-	return runDocsWith(ctx, s, stdout, stderr, base, gitChanged, confirmedByLock)
+	return runDocsWith(ctx, s, stdout, stderr, base, gitChanged, confirmedByRecords)
 }
 
 func runDocsWith(ctx context.Context, s graph.Store, stdout, stderr io.Writer, base string, changed changedFunc, confirmed confirmFunc) int {
@@ -64,17 +66,21 @@ func runDocsWith(ctx context.Context, s graph.Store, stdout, stderr io.Writer, b
 	}
 	reviews := make([]docReview, 0)
 	blocked := false
-	for _, code := range scope.codes() {
+	for _, code := range sortedMapKeys(scope.DocBindings) {
 		docs := scope.DocBindings[code]
-		if len(docs) == 0 {
+		changedFiles := orEmpty(scope.ChangedFiles[code])
+		changedDocs := orEmpty(scope.ChangedDocs[code])
+		impactedBy := scope.ImpactedBy[code]
+		if len(docs) == 0 ||
+			(len(changedFiles) == 0 && len(changedDocs) == 0 && len(impactedBy) == 0) {
 			continue
 		}
-		nodes, err := docNodeReviews(s, scope.Index, docs)
+		nodes, err := docNodeReviews(s, scope.Locate, docs)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
-		module, err := moduleReviewFor(s, scope.Index, scope.ByCode[code][0])
+		module, err := moduleReviewFor(s, scope.Modules, code)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
@@ -82,7 +88,9 @@ func runDocsWith(ctx context.Context, s graph.Store, stdout, stderr io.Writer, b
 		ok := state[code]
 		reviews = append(reviews, docReview{
 			Code:         code,
-			ChangedFiles: scope.ByCode[code],
+			ChangedFiles: changedFiles,
+			ChangedDocs:  changedDocs,
+			ImpactedBy:   impactedBy,
 			Docs:         docs,
 			DocNodes:     nodes,
 			Module:       module,
@@ -111,31 +119,10 @@ func runDocsWith(ctx context.Context, s graph.Store, stdout, stderr io.Writer, b
 	return 0
 }
 
-func confirmedByLock(ctx context.Context, s graph.Store, scope changeScope) (map[string]bool, error) {
-	files, err := gitFiles(ctx)
-	if err != nil {
-		return nil, err
-	}
-	lock, err := readLock()
-	if err != nil {
-		return nil, err
-	}
-	digests, err := stateDigestFor(files, scope.Index, scope.DocBindings, scope.ByCode)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]bool, len(digests))
-	for code, d := range digests {
-		e, ok := lock.Entries[code]
-		out[code] = ok && e.Digest == d
-	}
-	return out, nil
-}
-
-func docNodeReviews(s graph.Store, idx graph.Index, docs []string) ([]docNodeReview, error) {
+func docNodeReviews(s graph.Store, loc *graph.Locator, docs []string) ([]docNodeReview, error) {
 	set := map[string]bool{}
 	for _, d := range docs {
-		if m, ok := idx.Locate(d); ok {
+		if m, ok := loc.Locate(d); ok {
 			for _, id := range m.Docs {
 				set[id] = true
 			}
@@ -157,14 +144,16 @@ func docNodeReviews(s graph.Store, idx graph.Index, docs []string) ([]docNodeRev
 	return out, nil
 }
 
-func moduleReviewFor(s graph.Store, idx graph.Index, file string) (*moduleReview, error) {
-	m, ok := idx.Locate(file)
-	if !ok || m.Module == "" {
+// moduleReviewFor resolves the module owning code via the code→module map
+// built from module refs. It no longer depends on a changed file's location.
+func moduleReviewFor(s graph.Store, modules map[string]string, code string) (*moduleReview, error) {
+	moduleID := modules[code]
+	if moduleID == "" {
 		return nil, nil
 	}
-	n, err := s.Node(m.Module)
+	n, err := s.Node(moduleID)
 	if err != nil {
 		return nil, err
 	}
-	return &moduleReview{ID: m.Module, Summary: n.Summary, Duty: n.Duty, Boundary: n.Boundary}, nil
+	return &moduleReview{ID: moduleID, Summary: n.Summary, Duty: n.Duty, Boundary: n.Boundary}, nil
 }

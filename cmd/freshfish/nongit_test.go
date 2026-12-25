@@ -26,8 +26,8 @@ func TestGatesOutsideGitRepository(t *testing.T) {
 		{"docs", "--staged"},
 		{"tests", "--staged"},
 		{"refs"},
-		{"lock"},
-		{"confirm"},
+		{"verify"},
+		{"confirm", "code.ok"},
 	} {
 		t.Run(strings.Join(argv, "_"), func(t *testing.T) {
 			repoWithoutGit(t)

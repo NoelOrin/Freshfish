@@ -1,8 +1,8 @@
 {
   "kind": "module",
-  "summary": "维护代码变更触发的文档复核门控与测试同步门禁；不读取源码。",
-  "duty": "把文档复核门控与测试同步门禁作为独立交付步骤接入编排，声明共享判定与两个子命令入口共同所属的代码。",
-  "boundary": "不评分、不判断文档是否腐化、不强制修改文档、不实现 git 读取；确认状态复用 docs.lock，变更集分类由 sync.go 提供，Git 访问归 code.git-workflow。",
+  "summary": "维护代码变更触发的文档复核提醒门禁；不读取源码。",
+  "duty": "把文档复核门控作为独立交付步骤接入编排，声明共享判定与子命令入口所属的代码；条目条件为 docs 非空且 changedFiles、changedDocs、impactedBy 任一非空，报告按 code 排序并携带这三个字段。",
+  "boundary": "不评分、不判断文档是否腐化、不强制修改文档、不实现 git 读取；确认状态按 code 读 .freshfish/confirmations/<code>.json（摘要含依赖闭包），变更分类、依赖传播与 --auto 基线由 sync.go 提供，Git 访问归 code.git-workflow。",
   "refs": [
     "code.docs"
   ]

@@ -1,8 +1,8 @@
 {
   "kind": "module",
-  "summary": "维护 docs lock 确认契约：确认记录用 commit 与摘要绑定当前代码和文档状态。",
-  "duty": "实现 freshfish confirm 写入 .freshfish/docs.lock.json，freshfish lock 比对每个 code 节点的摘要并阻断未确认的漂移。",
-  "boundary": "不判断文档内容对错，不修改文档；只比较按 paths 与 docs 声明的文件内容算出的摘要。",
+  "summary": "维护按 code 局部确认的契约：.freshfish/confirmations/<code>.json 与 verify 校验。",
+  "duty": "实现 freshfish confirm <code>... 逐个 code 原子写入确认记录（version 1、commit、confirmedAt、digest），以及 freshfish verify 校验所有 docs/tests 非空 code 的记录；摘要取该 code 与 dependsOn 传递闭包内 code 的归属文件，加自身 docs/tests 绑定，确认记录文件本身排除在变更集与摘要之外。",
+  "boundary": "不判断文档内容对错，不修改文档；只比较摘要与记录。confirm 必须显式点名至少一个 code，不做全局快照；记录损坏按错误退出 2，不能当作缺失或通过。",
   "refs": [
     "code.docs-lock"
   ]

@@ -21,7 +21,13 @@
   ],
   "docs": [
     "app/docs/README.md",
+    "app/docs/index.md",
+    "app/docs/guide/governance.md",
+    "app/docs/guide/index.md",
+    "app/docs/guide/integrate.md",
     "README.md",
-    "README.zh-CN.md"
-  ]
+    "README.zh-CN.md",
+    "ARCHITECTURE.md"
+  ],
+  "tests": []
 }

@@ -1,8 +1,8 @@
 {
   "kind": "code",
   "summary": "文档引用门禁命令与判定。",
-  "entry": "cmd/freshfish/refs.go 的 runRefs 取仓库文件集，runRefsWith 判定 docs 缺失、断链与无主路径；repoLinkTarget 解析链接。",
-  "verify": "freshfish refs 退出码 0 表示 docs 声明与文档链接均指向真实路径且无无主路径；1 列出问题；2 用法或执行错误。",
+  "entry": "cmd/freshfish/refs.go 的 runRefs 取 git 文件全集，runRefsWith 读 .freshfish/config.json 编译 ignore，判定 docs/tests 声明缺失、断链、无主路径与未绑定 Markdown；markdown.go 的 stripMarkdownCode 在链接提取前移除围栏代码块与行内代码；repoLinkTarget 处理相对链接、GitHub blob/tree 链接与可配置的站点根链接。",
+  "verify": "freshfish refs 退出 0 表示 docs/tests 声明存在、Markdown 链接可解析、无无主路径且无未绑定 Markdown；1 列出 issues/unowned/unbound；2 表示 Git、配置或 ignore 模式等执行错误。ignore 命中的路径不进入 unowned/unbound/链接扫描，但声明存在性仍校验。",
   "tools": [
     "go test ./...",
     "go vet ./...",
@@ -13,9 +13,11 @@
     "README.zh-CN.md",
     "skills/freshfish/SKILL.md",
     "app/docs/guide/commands.md",
-    "app/docs/guide/doc-gate.md"
+    "app/docs/guide/doc-gate.md",
+    "ARCHITECTURE.md"
   ],
   "paths": [
+    "cmd/freshfish/markdown.go",
     "cmd/freshfish/refs.go"
   ],
   "command": [

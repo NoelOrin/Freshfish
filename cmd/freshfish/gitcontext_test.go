@@ -149,17 +149,18 @@ func TestGitChangedIncludesStagedEditsAndDeletions(t *testing.T) {
 	}
 }
 
-func TestGitChangedExcludesLockFileAndKeepsBaseSemantics(t *testing.T) {
+func TestGitChangedExcludesConfirmationRecordsAndKeepsBaseSemantics(t *testing.T) {
 	newGitRepo(t)
 	base := runGit(t, "rev-parse", "--abbrev-ref", "HEAD")
 	runGit(t, "checkout", "-b", "topic")
-	if err := os.MkdirAll(".freshfish", 0o755); err != nil {
+	if err := os.MkdirAll(confirmationsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(".freshfish/docs.lock.json", []byte("{}"), 0o644); err != nil {
+	record := confirmationPath("code.ok")
+	if err := os.WriteFile(record, []byte(`{"version":1}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, "add", ".freshfish/docs.lock.json")
+	runGit(t, "add", record)
 	runGit(t, "commit", "-qm", "topic")
 	runGit(t, "checkout", base)
 	if err := os.WriteFile("base-move.txt", []byte("b"), 0o644); err != nil {
@@ -173,8 +174,8 @@ func TestGitChangedExcludesLockFileAndKeepsBaseSemantics(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(paths, "|")
-	if strings.Contains(joined, docsLockPath) {
-		t.Fatalf("lock file must be excluded: %v", paths)
+	if strings.Contains(joined, record) || strings.Contains(joined, confirmationsDir+"/") {
+		t.Fatalf("confirmation record must be excluded: %v", paths)
 	}
 	if strings.Contains(joined, "base-move.txt") {
 		t.Fatalf("base branch change leaked: %v", paths)

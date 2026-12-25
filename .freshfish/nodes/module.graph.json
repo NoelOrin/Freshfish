@@ -1,9 +1,9 @@
 {
   "kind": "module",
-  "summary": "维护图节点读取、路径归属、事件调度和局部图生成；不读取源码正文。",
-  "duty": "解析并校验四层节点定义，从 code 节点的 paths 生成归属索引，按事件解析编排并执行命令。",
-  "boundary": "不读源码、不做 AST、不存会话状态；paths.json 与 .mmd 是派生物，只能重建不能手改；输出格式与退出码归 module.cli。",
-  "body": "归属按精确文件优先、其次最深目录前缀解析；src/lib 与 src/lib/ 视为同一路径，重复即拒绝。",
+  "summary": "维护图节点读取、glob 路径归属、module 1:N、依赖边、事件调度和局部图生成；不读取源码正文。",
+  "duty": "解析并校验五类节点与 v2 schema：code 必须显式出现 docs、tests 两个 JSON 键（可为空数组），paths 支持字面文件、尾部 / 目录前缀与 glob（*、?、**、**/）；module.refs 为 1–128 个 code，每个 code 恰好被一个 module 拥有，business 恰好引用一个 module；workflow step 必须声明 code，且该 code 由本 business 的 module 拥有并声明非空 command；Build 同时产出 Index、Bindings、Depends 与 CodeModules。",
+  "boundary": "不读源码、不做 AST、不存会话状态；paths.json 与 .mmd 是派生物，只能重建不能手改；输出格式与退出码归 module.cli；dependsOn 只表达依赖与影响面/摘要闭包，不做源码级分析。",
+  "body": "归属优先级：精确文件 > 最长目录前缀 > glob（字面字符多者优先，再比 pattern 长度、字典序）；完全相同的 pattern 重复声明在 Build 报错。上限：数组条目 128、tools 64、summary 2048B、知识字段 4096B、body 16384B、单节点与配置文件 65536B、单个 tool 256B。code 可选 dependsOn、dir、timeout；边方向为 B dependsOn A，A 的源码变更沿反向边传播到 B 的 impactedBy。",
   "refs": [
     "code.graph"
   ]

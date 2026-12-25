@@ -1,0 +1,9 @@
+{
+  "kind": "module",
+  "summary": "维护代码变更触发的测试复核提醒门禁；不读取源码、不强制修改测试。",
+  "duty": "把测试复核提醒作为独立交付步骤接入编排，声明该门禁判定与子命令入口所属的代码；条目条件为 tests 非空且 changedFiles、changedTests、impactedBy 任一非空，报告携带这三个字段。",
+  "boundary": "不评分、不判断测试质量、不强制修改测试、不实现 git 读取；确认状态按 code 读 .freshfish/confirmations/<code>.json，变更分类（无 *_test.go 特判）、依赖传播与 --auto 基线由 sync.go 提供，Git 访问归 code.git-workflow。",
+  "refs": [
+    "code.docs-tests"
+  ]
+}

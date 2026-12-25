@@ -1,8 +1,8 @@
 {
   "kind": "module",
-  "summary": "维护文档引用门禁：校验 docs 声明存在性与 Markdown 链接的仓库路径，并报告无主路径。",
-  "duty": "实现 freshfish refs 的引用判定与报告：docs 声明路径必须存在，Markdown 中指向本仓的链接必须可解析，列出无 code 归属的路径。",
-  "boundary": "不校验文档语义是否正确，不做 AST 解析，不修改文档；只按文件存在性和治理图归属判定。",
+  "summary": "维护文档引用门禁：声明存在性、代码块跳过的 Markdown 链接、ignore 扫描集与无主/未绑定文档。",
+  "duty": "实现 freshfish refs：读 .freshfish/config.json，把 ignore 模式编译为 glob 并从扫描全集过滤；docs/tests 声明存在性按未过滤的文件全集校验；Markdown 扫描前用 stripMarkdownCode 去掉 ```/~~~ 围栏与行内代码；repoLinkTarget 在 docsSiteRoot 配置时把 / 开头的站点根链接解析为 <docsSiteRoot>/...（无扩展名补 .md）；列出无 code 归属路径与未绑定 Markdown。",
+  "boundary": "ignore 只影响 refs 的 unowned/unbound 与链接扫描，不影响归属匹配、门禁分类、确认摘要或 docs/tests 声明存在性；不校验文档语义、不做 AST 解析、不修改文档。",
   "refs": [
     "code.docs-refs"
   ]

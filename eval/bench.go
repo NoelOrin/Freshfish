@@ -81,7 +81,7 @@ func runCLI(args []string) error {
 		{"check", []string{"check"}},
 		{"graph", []string{"graph", "delivery.verify"}},
 		{"refs", []string{"refs"}},
-		{"lock", []string{"lock"}},
+		{"verify", []string{"verify"}},
 		{"docs HEAD", []string{"docs", "HEAD"}},
 		{"tests HEAD", []string{"tests", "HEAD"}},
 	}

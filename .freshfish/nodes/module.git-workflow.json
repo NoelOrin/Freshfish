@@ -1,8 +1,8 @@
 {
   "kind": "module",
   "summary": "维护 Git 访问唯一网关与变更集查询，隔离仓库配置与钩子。",
-  "duty": "实现 gitContext 固定工作树与 git 目录、屏蔽钩子与 fsmonitor、包装错误，并提供 merge-base、staged、文件全集与 HEAD 查询。",
-  "boundary": "不实现、不安装、不托管 Git hook；只读 git 状态，不承载门禁判定语义。",
+  "duty": "实现 gitContext 固定工作树与 git 目录、屏蔽钩子与 fsmonitor、包装错误，并提供 merge-base、staged、文件全集、HEAD 与 @{upstream} 查询（gitUpstream 供 --auto 解析）；changed/staged 结果经 filterGenerated 排除 .freshfish/confirmations/ 下的确认记录。",
+  "boundary": "不实现、不安装、不托管 Git hook；只读 git 状态，不承载门禁判定语义；确认记录路径只从变更集与 gitChanged/gitStaged 过滤，文件全集读取与摘要计算不依赖过滤。",
   "refs": [
     "code.git-workflow"
   ]

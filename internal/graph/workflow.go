@@ -6,7 +6,16 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
+
+// RunSpec is the resolved execution request for one workflow step.
+type RunSpec struct {
+	Step    string
+	Argv    []string
+	Dir     string
+	Timeout time.Duration
+}
 
 func (n Node) validateFlow() error {
 	visiting := map[string]bool{}
@@ -70,8 +79,10 @@ func (s Store) typed(id, kind string) (Node, error) {
 	return n, e
 }
 
-// Trigger resolves only businesses reached by the selected workflow.
-func (s Store) Trigger(ctx context.Context, event string, run func(context.Context, []string) (bool, error)) (string, error) {
+// Trigger resolves only businesses reached by the selected workflow. Each
+// step executes the code explicitly selected by step.Code; pass/fail branch
+// semantics are unchanged.
+func (s Store) Trigger(ctx context.Context, event string, run func(context.Context, RunSpec) (bool, error)) (string, error) {
 	n, e := s.workflow(event)
 	if e != nil {
 		return "", e
@@ -102,15 +113,22 @@ func (s Store) Trigger(ctx context.Context, event string, run func(context.Conte
 		if e != nil {
 			return "", e
 		}
-		m, e := resolve(b.Refs[0], "module")
+		if _, e := resolve(b.Refs[0], "module"); e != nil {
+			return "", e
+		}
+		c, e := resolve(step.Code, "code")
 		if e != nil {
 			return "", e
 		}
-		c, e := resolve(m.Refs[0], "code")
-		if e != nil {
-			return "", e
+		var timeout time.Duration
+		if c.Timeout != "" {
+			d, err := time.ParseDuration(c.Timeout)
+			if err != nil {
+				return "", fmt.Errorf("step %s: invalid timeout %q: %w", id, c.Timeout, err)
+			}
+			timeout = d
 		}
-		ok, e := run(ctx, c.Command)
+		ok, e := run(ctx, RunSpec{Step: id, Argv: c.Command, Dir: c.Dir, Timeout: timeout})
 		if e != nil {
 			return "", fmt.Errorf("step %s: %w", id, e)
 		}

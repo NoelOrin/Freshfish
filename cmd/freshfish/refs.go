@@ -26,6 +26,7 @@ type refReport struct {
 	Links   int        `json:"links"`
 	Issues  []refIssue `json:"issues"`
 	Unowned []string   `json:"unowned"`
+	Unbound []string   `json:"unbound"`
 }
 
 var (
@@ -45,7 +46,26 @@ func runRefs(ctx context.Context, s graph.Store, stdout, stderr io.Writer) int {
 
 // runRefsWith decides the gate from a file list; only the git helpers touch git.
 func runRefsWith(s graph.Store, stdout, stderr io.Writer, files []string, repoSlug string) int {
+	cfg, err := s.Config()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	ignores := make([]graph.Pattern, 0, len(cfg.Ignore))
+	for _, raw := range cfg.Ignore {
+		p, err := graph.CompilePattern(raw)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		ignores = append(ignores, p)
+	}
 	idx, err := s.Index()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	loc, err := graph.NewLocator(idx)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -55,8 +75,14 @@ func runRefsWith(s graph.Store, stdout, stderr io.Writer, files []string, repoSl
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	boundDocs := map[string]bool{}
+	for _, paths := range bindings {
+		for _, d := range paths {
+			boundDocs[d] = true
+		}
+	}
 	present := map[string]bool{}
-	all := make([]string, 0, len(files))
+	presentAll := make([]string, 0, len(files))
 	for _, f := range files {
 		if f == "" || present[f] {
 			continue
@@ -69,15 +95,36 @@ func runRefsWith(s graph.Store, stdout, stderr io.Writer, files []string, repoSl
 			return 2
 		}
 		present[f] = true
-		all = append(all, f)
+		presentAll = append(presentAll, f)
+	}
+	// ignore only narrows the refs scan set; declaration existence checks
+	// below keep using presentAll (via present) and are unaffected.
+	all := make([]string, 0, len(presentAll))
+	for _, f := range presentAll {
+		ignored := false
+		for _, p := range ignores {
+			if p.Match(f) {
+				ignored = true
+				break
+			}
+		}
+		if !ignored {
+			all = append(all, f)
+		}
 	}
 	slices.Sort(all)
 
 	issues := make([]refIssue, 0)
 	unowned := make([]string, 0)
 	for _, f := range all {
-		if _, ok := idx.Locate(f); !ok {
+		if _, ok := loc.Locate(f); !ok {
 			unowned = append(unowned, f)
+		}
+	}
+	unbound := make([]string, 0)
+	for _, f := range all {
+		if strings.EqualFold(path.Ext(f), ".md") && !boundDocs[f] {
+			unbound = append(unbound, f)
 		}
 	}
 	codeSet := map[string]bool{}
@@ -116,13 +163,14 @@ func runRefsWith(s graph.Store, stdout, stderr io.Writer, files []string, repoSl
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
-		for _, m := range mdLinkPattern.FindAllSubmatch(b, -1) {
+		src := stripMarkdownCode(b)
+		for _, m := range mdLinkPattern.FindAllSubmatch(src, -1) {
 			raw := string(m[1])
 			if raw == "" {
 				raw = string(m[2])
 			}
 			links++
-			target, ok := repoLinkTarget(f, raw, repoSlug)
+			target, ok := repoLinkTarget(f, raw, repoSlug, cfg.DocsSiteRoot)
 			if !ok {
 				continue
 			}
@@ -138,7 +186,8 @@ func runRefsWith(s graph.Store, stdout, stderr io.Writer, files []string, repoSl
 		return strings.Compare(a.Target, b.Target)
 	})
 	slices.Sort(unowned)
-	report := refReport{Files: len(all), Links: links, Issues: issues, Unowned: unowned}
+	slices.Sort(unbound)
+	report := refReport{Files: len(all), Links: links, Issues: issues, Unowned: unowned, Unbound: unbound}
 	if err := json.NewEncoder(stdout).Encode(report); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -149,14 +198,19 @@ func runRefsWith(s graph.Store, stdout, stderr io.Writer, files []string, repoSl
 	for _, u := range unowned {
 		fmt.Fprintf(stderr, "unowned: %s\n", u)
 	}
-	if len(issues) > 0 || len(unowned) > 0 {
+	for _, u := range unbound {
+		fmt.Fprintf(stderr, "unbound: %s\n", u)
+	}
+	if len(issues) > 0 || len(unowned) > 0 || len(unbound) > 0 {
 		return 1
 	}
 	return 0
 }
 
 // repoLinkTarget maps a Markdown link to a repo-relative path; non-repo links return false.
-func repoLinkTarget(source, raw, repoSlug string) (string, bool) {
+// A site-root link (leading "/") resolves under siteRoot only when siteRoot is
+// configured; otherwise it is treated as a non-repo link and skipped.
+func repoLinkTarget(source, raw, repoSlug, siteRoot string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || strings.HasPrefix(raw, "#") {
 		return "", false
@@ -192,9 +246,12 @@ func repoLinkTarget(source, raw, repoSlug string) (string, bool) {
 		return "", false
 	}
 	if strings.HasPrefix(decoded, "/") {
-		// Site-root link (e.g. /guide/hooks) resolves under the VitePress docs root.
+		if siteRoot == "" {
+			return "", false // site-root links are not checked without a configured docs root
+		}
+		// Site-root link (e.g. /guide/hooks) resolves under the configured docs root.
 		rel := strings.TrimPrefix(decoded, "/")
-		base := path.Join("app/docs", rel)
+		base := path.Join(siteRoot, rel)
 		if !isSafeRepoPath(base) {
 			return "", false
 		}

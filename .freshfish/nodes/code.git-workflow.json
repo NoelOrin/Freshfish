@@ -1,13 +1,15 @@
 {
   "kind": "code",
   "summary": "全部 Git 访问的唯一网关与变更集查询。",
-  "entry": "cmd/freshfish/gitcontext.go 的 resolveGit/cachedGit 固定 root、gitDir 与安全配置；changed/staged/files/head/repoSlug 统一经 gitContext.run 执行，docs/tests 的 --staged 入口复用 stagedChanged。",
-  "verify": "go test ./... 覆盖 merge-base、staged、锁定文件排除、非 git 目录与恶意仓库配置隔离；docs/tests --staged 可供外部 hook 直接调用。",
+  "entry": "cmd/freshfish/gitcontext.go 的 resolveGit/cachedGit 固定 root、gitDir 与安全配置；changed/staged/files/head/repoSlug/upstream 统一经 gitContext.run 执行，docs/tests 的 --staged 入口复用 stagedChanged，--auto 的上游回退用 gitUpstream；filterGenerated 从 changed/staged 结果排除 .freshfish/confirmations/。",
+  "verify": "go test ./... 覆盖 merge-base、staged、确认记录排除、@{upstream} 解析、非 git 目录与恶意仓库配置隔离；docs/tests --staged 与 --auto 可供外部 hook 直接调用。",
   "tools": [
     "go test ./...",
     "go vet ./...",
     "freshfish docs --staged",
-    "freshfish tests --staged"
+    "freshfish tests --staged",
+    "freshfish docs --auto",
+    "freshfish tests --auto"
   ],
   "docs": [
     "README.md",
@@ -15,7 +17,8 @@
     "skills/freshfish/SKILL.md",
     "app/docs/guide/commands.md",
     "app/docs/guide/doc-gate.md",
-    "app/docs/guide/hooks.md"
+    "app/docs/guide/hooks.md",
+    "ARCHITECTURE.md"
   ],
   "tests": [
     "cmd/freshfish/git_test.go",

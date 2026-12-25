@@ -2,7 +2,7 @@
 
 Freshfish 是一个独立 Go CLI（Go 1.24+）。治理定义随仓库放在 `.freshfish/`，不依赖外部服务。
 
-**项目定位**：仓库治理门控 CLI，不是 agent，也不做腐化评分或文档内容检查。它按 `.freshfish/` 治理图定位归属、在代码变更时提醒 agent 复核对应文档，并要求 `confirm` 确认后才放行；不扫描源码或 AST，不安装或托管 Git hook。
+**项目定位**：仓库治理门控 CLI，不是 agent，也不做腐化评分或文档内容检查。它按 `.freshfish/` 治理图定位归属、在代码变更时提醒 agent 复核对应文档（报告含 `changedFiles`/`changedDocs`/`changedTests`/`impactedBy`），并要求按 code `confirm` 确认后才放行；不扫描源码或 AST，不安装或托管 Git hook。
 
 ## 安装
 
@@ -28,7 +28,9 @@ freshfish locate internal/graph/workflow.go
 freshfish show module.graph
 freshfish events
 freshfish graph delivery.verify
-freshfish docs HEAD
+freshfish docs --auto
+freshfish confirm code.graph code.docs
+freshfish verify
 ```
 
 固定顺序是 `locate → show → trigger`：先定位归属，再按需读取单个节点，交付前触发门禁。外部 Agent 的接入流程见 [skills/freshfish/SKILL.md](https://github.com/NoelOrin/Freshfish/blob/release/skills/freshfish/SKILL.md)。

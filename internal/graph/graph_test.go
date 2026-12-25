@@ -3,13 +3,26 @@ package graph
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
+
+// mustLocator compiles an index into a Locator or fails the test.
+func mustLocator(t *testing.T, idx Index) *Locator {
+	t.Helper()
+	loc, err := NewLocator(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
 
 // def builds a node definition carrying the knowledge fields its kind requires.
 func def(kind, summary, extra string) *fstest.MapFile {
@@ -21,6 +34,15 @@ func def(kind, summary, extra string) *fstest.MapFile {
 		"doc":      `"owner":"maintainer","review":"review when code changes"`,
 	}[kind]
 	body := `{"kind":"` + kind + `","summary":"` + summary + `",` + knowledge
+	// code 节点必须显式出现 docs/tests 两个键；需要缺键的用例直接写原始 JSON。
+	if kind == "code" {
+		if !strings.Contains(extra, `"docs"`) {
+			body += `,"docs":[]`
+		}
+		if !strings.Contains(extra, `"tests"`) {
+			body += `,"tests":[]`
+		}
+	}
 	if extra != "" {
 		body += "," + extra
 	}
@@ -30,7 +52,7 @@ func def(kind, summary, extra string) *fstest.MapFile {
 func TestFlow(t *testing.T) {
 	f := fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["src/"],"command":["go","test"]`),
@@ -40,11 +62,12 @@ func TestFlow(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	m, ok := idx.Locate("src/new.go")
+	loc := mustLocator(t, idx)
+	m, ok := loc.Locate("src/new.go")
 	if !ok || m.Code != "code" || m.Module != "mod" {
 		t.Fatal(m, ok)
 	}
-	if _, ok := idx.Locate("srcx/new.go"); ok {
+	if _, ok := loc.Locate("srcx/new.go"); ok {
 		t.Fatal("prefix collision")
 	}
 	delete(f, "nodes/mod.json")
@@ -55,7 +78,7 @@ func TestFlow(t *testing.T) {
 		t.Fatal("accepted missing module")
 	}
 	f["nodes/mod.json"] = def("module", "runs tests", `"refs":["code"]`)
-	result, e := s.Trigger(context.Background(), "verify", func(context.Context, []string) (bool, error) { return false, nil })
+	result, e := s.Trigger(context.Background(), "verify", func(context.Context, RunSpec) (bool, error) { return false, nil })
 	if e != nil || result != "blocked" {
 		t.Fatal(result, e)
 	}
@@ -64,12 +87,12 @@ func TestFlow(t *testing.T) {
 func TestTriggerSkipsUnreachedBranch(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"first","steps":{"first":{"business":"verify","pass":"passed","fail":"recovery"},"recovery":{"business":"missing","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"first","steps":{"first":{"business":"verify","code":"code","pass":"passed","fail":"recovery"},"recovery":{"business":"missing","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "verify", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test", `"paths":["src/"],"command":["test"]`),
 	}}
-	result, err := s.Trigger(context.Background(), "verify", func(context.Context, []string) (bool, error) { return true, nil })
+	result, err := s.Trigger(context.Background(), "verify", func(context.Context, RunSpec) (bool, error) { return true, nil })
 	if err != nil || result != "passed" {
 		t.Fatalf("%q: %v", result, err)
 	}
@@ -82,9 +105,9 @@ func TestTriggerSkipsUnreachedBranch(t *testing.T) {
 }
 
 func TestLocatePrefersExactThenDeepestDirectory(t *testing.T) {
-	i := Index{"src/": {Code: "root"}, "src/lib/": {Code: "lib"}, "src/lib/main.go": {Code: "main"}}
+	loc := mustLocator(t, Index{"src/": {Code: "root"}, "src/lib/": {Code: "lib"}, "src/lib/main.go": {Code: "main"}})
 	for path, want := range map[string]string{"src/lib/main.go": "main", "src/lib/new.go": "lib", "src/library/a.go": "root"} {
-		if m, ok := i.Locate(path); !ok || m.Code != want {
+		if m, ok := loc.Locate(path); !ok || m.Code != want {
 			t.Errorf("%s: %v, %v", path, m, ok)
 		}
 	}
@@ -93,7 +116,7 @@ func TestLocatePrefersExactThenDeepestDirectory(t *testing.T) {
 func TestBuildRejectsDuplicatePath(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["src/lib"],"command":["go","test"]`),
@@ -110,7 +133,7 @@ func TestBuildRejectsDuplicatePath(t *testing.T) {
 func TestBuildReportsFirstInvalidNodeDeterministically(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test", `"paths":["src/"],"command":["true"]`),
@@ -126,7 +149,7 @@ func TestBuildReportsFirstInvalidNodeDeterministically(t *testing.T) {
 func TestBuildRejectsSharedCode(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/mod2.json":   def("module", "runs lint", `"refs":["code"]`),
@@ -146,8 +169,9 @@ func TestIndexWithoutNodeDefinitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	loc := mustLocator(t, idx)
 	for path, want := range map[string]string{"src/main.go": "entry", "src/new.go": "code"} {
-		if m, ok := idx.Locate(path); !ok || m.Code != want {
+		if m, ok := loc.Locate(path); !ok || m.Code != want {
 			t.Errorf("%s: %v, %v", path, m, ok)
 		}
 	}
@@ -159,7 +183,7 @@ func TestIndexWithoutNodeDefinitions(t *testing.T) {
 func TestMermaidIsDeterministic(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":     {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json": def("workflow", "verify", `"start":"first","steps":{"first":{"business":"verify","pass":"passed","fail":"recover"},"recover":{"business":"retry","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json": def("workflow", "verify", `"start":"first","steps":{"first":{"business":"verify","code":"c","pass":"passed","fail":"recover"},"recover":{"business":"retry","code":"c","pass":"passed","fail":"blocked"}}`),
 	}}
 	first, err := s.Mermaid("verify")
 	if err != nil {
@@ -193,7 +217,8 @@ func moduleNode() Node {
 }
 
 func codeNode() Node {
-	return Node{Kind: "code", Summary: "entry", Entry: "start here", Verify: "passes", Paths: []string{"src/"}, Command: []string{"true"}}
+	return Node{Kind: "code", Summary: "entry", Entry: "start here", Verify: "passes", Paths: []string{"src/"}, Command: []string{"true"},
+		id: "code", docsPresent: true, testsPresent: true}
 }
 
 func docNode() Node {
@@ -233,7 +258,7 @@ func TestValidateDocNode(t *testing.T) {
 func TestBuildAttachesDocNodes(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["src/"],"command":["go","test"]`),
@@ -243,13 +268,14 @@ func TestBuildAttachesDocNodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, ok := idx.Locate("src/README.md")
+	loc := mustLocator(t, idx)
+	m, ok := loc.Locate("src/README.md")
 	if !ok || !reflect.DeepEqual(m.Docs, []string{"docs"}) {
 		t.Fatalf("docs: %v, %v", m, ok)
 	}
 	bad := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["src/"],"command":["go","test"]`),
@@ -276,7 +302,7 @@ func TestValidateTools(t *testing.T) {
 		{"business", businessNode(), func(n *Node) { n.Tools = []string{"x"} }, "tools"},
 		{"module", moduleNode(), func(n *Node) { n.Tools = []string{"x"} }, "tools"},
 		{"empty", codeNode(), func(n *Node) { n.Tools = []string{" "} }, "tool"},
-		{"count", codeNode(), func(n *Node) { n.Tools = make([]string, maxItems+1) }, "too many tools"},
+		{"count", codeNode(), func(n *Node) { n.Tools = make([]string, maxTools+1) }, "too many tools"},
 		{"length", codeNode(), func(n *Node) { n.Tools = []string{strings.Repeat("x", maxTool+1)} }, "exceeds"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -333,16 +359,16 @@ func TestValidateRejectsForeignKnowledge(t *testing.T) {
 
 func TestValidateCapsKnowledge(t *testing.T) {
 	n := moduleNode()
-	n.Body = strings.Repeat("b", 4096)
+	n.Body = strings.Repeat("b", maxBody)
 	if err := n.validate(); err != nil {
 		t.Fatalf("body at limit: %v", err)
 	}
-	n.Body = strings.Repeat("b", 4097)
+	n.Body = strings.Repeat("b", maxBody+1)
 	if err := n.validate(); err == nil || !strings.Contains(err.Error(), "body") {
 		t.Fatalf("want body error, got %v", err)
 	}
 	n = moduleNode()
-	n.Duty = strings.Repeat("d", 513)
+	n.Duty = strings.Repeat("d", maxKnowledge+1)
 	if err := n.validate(); err == nil || !strings.Contains(err.Error(), "duty") {
 		t.Fatalf("want duty error, got %v", err)
 	}
@@ -351,11 +377,14 @@ func TestValidateCapsKnowledge(t *testing.T) {
 // 字段注册守卫：Node 的每个知识字段必须且只能被 layers 声明一次，
 // json tag 名就是 layers 里的名字。任一边漂移都会让知识校验静默失效。
 func TestKnowledgeFieldsMatchLayers(t *testing.T) {
-	infra := map[string]bool{"kind": true, "summary": true, "body": true, "start": true}
+	infra := map[string]bool{"kind": true, "summary": true, "body": true, "start": true, "dir": true, "timeout": true}
 	typ := reflect.TypeOf(Node{})
 	fields := map[string]bool{}
 	for i := 0; i < typ.NumField(); i++ {
 		f := typ.Field(i)
+		if f.PkgPath != "" {
+			continue // unexported presence/id fields carry no JSON tag
+		}
 		if f.Type.Kind() != reflect.String {
 			continue
 		}
@@ -419,7 +448,7 @@ func TestValidateDocs(t *testing.T) {
 func TestBuildOwnsNewDirectoryPrefix(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["eval/"],"command":["go","test"]`),
@@ -428,14 +457,15 @@ func TestBuildOwnsNewDirectoryPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, ok := idx.Locate("eval/bench.go")
+	loc := mustLocator(t, idx)
+	m, ok := loc.Locate("eval/bench.go")
 	if !ok || m.Code != "code" || m.Module != "mod" {
 		t.Fatalf("new directory prefix: %v, %v", m, ok)
 	}
 }
 
 func TestNodeDecodesDocs(t *testing.T) {
-	const body = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md"]}`
+	const body = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md"],"tests":[]}`
 	s := Store{FS: fstest.MapFS{"nodes/code.json": {Data: []byte(body)}}}
 	n, err := s.Node("code")
 	if err != nil || !reflect.DeepEqual(n.Docs, []string{"README.md"}) {
@@ -443,8 +473,8 @@ func TestNodeDecodesDocs(t *testing.T) {
 	}
 }
 func TestDocBindings(t *testing.T) {
-	const codeWithDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md","docs/x.md"]}`
-	const codeWithoutDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"]}`
+	const codeWithDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md","docs/x.md"],"tests":[]}`
+	const codeWithoutDocs = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"],"docs":[],"tests":[]}`
 	s := Store{FS: fstest.MapFS{
 		"nodes/code.json":  {Data: []byte(codeWithDocs)},
 		"nodes/code2.json": {Data: []byte(codeWithoutDocs)},
@@ -491,8 +521,8 @@ func TestValidateTests(t *testing.T) {
 }
 
 func TestTestBindings(t *testing.T) {
-	const codeWithTests = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"tests":["src/x_test.go"]}`
-	const codeWithoutTests = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"]}`
+	const codeWithTests = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":[],"tests":["src/x_test.go"]}`
+	const codeWithoutTests = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"],"docs":[],"tests":[]}`
 	s := Store{FS: fstest.MapFS{
 		"nodes/code.json":  {Data: []byte(codeWithTests)},
 		"nodes/code2.json": {Data: []byte(codeWithoutTests)},
@@ -517,17 +547,22 @@ func TestMatchBusinessOmitEmpty(t *testing.T) {
 	}
 }
 
-func TestLocateBareDirectoryPath(t *testing.T) {
-	i := Index{"src": {Code: "bare"}}
-	if m, ok := i.Locate("src/foo.go"); !ok || m.Code != "bare" {
-		t.Fatalf("bare directory path must own descendants: %v, %v", m, ok)
+func TestLocatorBareLiteralIsExactFile(t *testing.T) {
+	// A literal key without a trailing slash is an exact file path, not a
+	// directory prefix; directories must be declared with a trailing slash.
+	loc := mustLocator(t, Index{"src": {Code: "bare"}})
+	if m, ok := loc.Locate("src"); !ok || m.Code != "bare" {
+		t.Fatalf("exact file must match itself: %v, %v", m, ok)
+	}
+	if _, ok := loc.Locate("src/foo.go"); ok {
+		t.Fatal("bare literal path must not own descendants")
 	}
 }
 
 func TestBuildBusinessSlicesAreIndependent(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["a/","b/"],"command":["go","test"]`),
@@ -549,7 +584,7 @@ func TestBuildBusinessSlicesAreIndependent(t *testing.T) {
 func TestBuildDocNodeDeduplicatedPerOwner(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify the project", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs tests", `"refs":["code"]`),
 		"nodes/code.json":   def("code", "test entry", `"paths":["src/"],"command":["go","test"]`),
@@ -573,7 +608,7 @@ func TestReadRejectsTrailingData(t *testing.T) {
 
 func TestBindingsReturnsDocsAndTestsInOneWalk(t *testing.T) {
 	const codeWithBoth = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"],"docs":["README.md"],"tests":["src/x_test.go"]}`
-	const codeWithoutBoth = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"]}`
+	const codeWithoutBoth = `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["bin/"],"command":["true"],"docs":[],"tests":[]}`
 	s := Store{FS: fstest.MapFS{
 		"nodes/code.json":  {Data: []byte(codeWithBoth)},
 		"nodes/code2.json": {Data: []byte(codeWithoutBoth)},
@@ -603,13 +638,13 @@ func (c *readCountingFS) ReadFile(name string) ([]byte, error) {
 func TestTriggerResolvesEachNodeOnce(t *testing.T) {
 	counting := &readCountingFS{FS: fstest.MapFS{
 		"events.json":     {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json": def("workflow", "verify", `"start":"s1","steps":{"s1":{"business":"b","pass":"s2","fail":"blocked"},"s2":{"business":"b","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json": def("workflow", "verify", `"start":"s1","steps":{"s1":{"business":"b","code":"c","pass":"s2","fail":"blocked"},"s2":{"business":"b","code":"c","pass":"passed","fail":"blocked"}}`),
 		"nodes/b.json":    def("business", "verify", `"refs":["m"]`),
 		"nodes/m.json":    def("module", "verify", `"refs":["c"]`),
 		"nodes/c.json":    def("code", "verify", `"paths":["src/"],"command":["true"]`),
 	}, reads: map[string]int{}}
 	s := Store{FS: counting}
-	result, err := s.Trigger(context.Background(), "verify", func(context.Context, []string) (bool, error) { return true, nil })
+	result, err := s.Trigger(context.Background(), "verify", func(context.Context, RunSpec) (bool, error) { return true, nil })
 	if err != nil || result != "passed" {
 		t.Fatalf("%q: %v", result, err)
 	}
@@ -620,22 +655,61 @@ func TestTriggerResolvesEachNodeOnce(t *testing.T) {
 	}
 }
 
-func TestBuildAttachesDocToBareDirPath(t *testing.T) {
+func TestBuildAttachesDocToDirectoryPrefix(t *testing.T) {
 	s := Store{FS: fstest.MapFS{
 		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
-		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","pass":"passed","fail":"blocked"}}`),
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
 		"nodes/verify.json": def("business", "verify", `"refs":["mod"]`),
 		"nodes/mod.json":    def("module", "runs", `"refs":["code"]`),
-		"nodes/code.json":   def("code", "entry", `"paths":["src"],"command":["go","test"]`),
+		"nodes/code.json":   def("code", "entry", `"paths":["src/"],"command":["go","test"]`),
 		"nodes/docs.json":   def("doc", "docs for src", `"paths":["src/README.md"],"refs":["code"]`),
 	}}
 	idx, err := s.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, ok := idx.Locate("src/README.md")
+	loc := mustLocator(t, idx)
+	m, ok := loc.Locate("src/README.md")
 	if !ok || len(m.Docs) != 1 || m.Docs[0] != "docs" {
-		t.Fatalf("bare dir path should own doc: %v, %v", m, ok)
+		t.Fatalf("directory prefix should own doc: %v, %v", m, ok)
+	}
+}
+
+func TestBuildRejectsDocPathWithoutCodeOwner(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
+		"nodes/verify.json": def("business", "verify", `"refs":["mod"]`),
+		"nodes/mod.json":    def("module", "runs", `"refs":["code"]`),
+		"nodes/code.json":   def("code", "entry", `"paths":["src"],"command":["go","test"]`),
+		"nodes/docs.json":   def("doc", "docs for src", `"paths":["src/README.md"],"refs":["code"]`),
+	}}
+	_, err := s.Build()
+	if err == nil || !strings.Contains(err.Error(), `doc path "src/README.md" has no code owner`) {
+		t.Fatalf("want no code owner error, got %v", err)
+	}
+}
+
+func TestBuildDocPathMatchesGlobOwner(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":       {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json":   def("workflow", "verify", `"start":"test","steps":{"test":{"business":"verify","code":"code","pass":"passed","fail":"blocked"}}`),
+		"nodes/verify.json": def("business", "verify", `"refs":["mod"]`),
+		"nodes/mod.json":    def("module", "runs", `"refs":["code"]`),
+		"nodes/code.json":   def("code", "entry", `"paths":["docs/**"],"command":["go","test"]`),
+		"nodes/docs.json":   def("doc", "docs for glob", `"paths":["docs/guide/x.md"],"refs":["code"]`),
+	}}
+	idx, err := s.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc := mustLocator(t, idx)
+	key, m, ok := loc.LocateKey("docs/guide/x.md")
+	if !ok || key != "docs/**" {
+		t.Fatalf("glob owner key = %q, %v, %v", key, m, ok)
+	}
+	if !slices.Contains(m.Docs, "docs") {
+		t.Fatalf("glob owner match must carry doc id: %+v", m)
 	}
 }
 
@@ -647,7 +721,7 @@ func TestTriggerSixStepChain(t *testing.T) {
 		if i+1 < len(steps) {
 			pass = steps[i+1]
 		}
-		chain += `"` + name + `":{"business":"b` + string(rune('a'+i)) + `","pass":"` + pass + `","fail":"blocked"},`
+		chain += `"` + name + `":{"business":"b` + string(rune('a'+i)) + `","code":"c` + string(rune('a'+i)) + `","pass":"` + pass + `","fail":"blocked"},`
 	}
 	f := fstest.MapFS{
 		"events.json":     {Data: []byte(`{"verify":"flow"}`)},
@@ -661,8 +735,8 @@ func TestTriggerSixStepChain(t *testing.T) {
 	}
 	s := Store{FS: f}
 	var seen []string
-	result, err := s.Trigger(context.Background(), "verify", func(_ context.Context, argv []string) (bool, error) {
-		seen = append(seen, argv[0])
+	result, err := s.Trigger(context.Background(), "verify", func(_ context.Context, spec RunSpec) (bool, error) {
+		seen = append(seen, spec.Argv[0])
 		return true, nil
 	})
 	if err != nil || result != "passed" {
@@ -677,14 +751,328 @@ func TestTriggerSixStepChain(t *testing.T) {
 	}
 }
 
+func TestDependsAndCodeModules(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"nodes/m1.json": def("module", "m1", `"refs":["a","b"]`),
+		"nodes/m2.json": def("module", "m2", `"refs":["c"]`),
+		"nodes/a.json":  def("code", "a", `"paths":["src/a/"],"dependsOn":[]`),
+		"nodes/b.json":  def("code", "b", `"paths":["src/b/"],"dependsOn":["a"]`),
+		"nodes/c.json":  def("code", "c", `"paths":["src/c/"]`),
+	}}
+	depends, err := s.Depends()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(depends) != 1 || !slices.Equal(depends["b"], []string{"a"}) {
+		t.Fatalf("depends = %v, want only b:[a]", depends)
+	}
+	// The returned slice must be a copy: mutating it must not affect later reads.
+	depends["b"][0] = "changed"
+	again, err := s.Depends()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(again["b"], []string{"a"}) {
+		t.Fatalf("Depends returned mutable internal slice: %v", again["b"])
+	}
+
+	modules, err := s.CodeModules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantModules := map[string]string{"a": "m1", "b": "m1", "c": "m2"}
+	if !reflect.DeepEqual(modules, wantModules) {
+		t.Fatalf("CodeModules = %v, want %v", modules, wantModules)
+	}
+}
+
+func TestTriggerPassesRunSpec(t *testing.T) {
+	s := Store{FS: fstest.MapFS{
+		"events.json":     {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json": def("workflow", "verify", `"start":"run","steps":{"run":{"business":"b","code":"c","pass":"passed","fail":"blocked"}}`),
+		"nodes/b.json":    def("business", "verify", `"refs":["m"]`),
+		"nodes/m.json":    def("module", "verify", `"refs":["c"]`),
+		"nodes/c.json":    def("code", "test", `"paths":["src/"],"command":["go","test","-run","X"],"dir":"cmd/ok","timeout":"2m"`),
+	}}
+	var got RunSpec
+	result, err := s.Trigger(context.Background(), "verify", func(_ context.Context, spec RunSpec) (bool, error) {
+		got = spec
+		return true, nil
+	})
+	if err != nil || result != "passed" {
+		t.Fatalf("result=%q err=%v", result, err)
+	}
+	if got.Step != "run" {
+		t.Errorf("Step = %q, want run", got.Step)
+	}
+	if want := []string{"go", "test", "-run", "X"}; !slices.Equal(got.Argv, want) {
+		t.Errorf("Argv = %v, want %v", got.Argv, want)
+	}
+	if got.Dir != "cmd/ok" {
+		t.Errorf("Dir = %q, want cmd/ok", got.Dir)
+	}
+	if got.Timeout != 2*time.Minute {
+		t.Errorf("Timeout = %v, want 2m", got.Timeout)
+	}
+}
+
 func TestRepositoryLefthookConfigIsOwned(t *testing.T) {
 	t.Chdir("../..")
 	idx, err := (Store{FS: os.DirFS(".freshfish")}).Build()
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, ok := idx.Locate("lefthook.yml")
+	loc := mustLocator(t, idx)
+	m, ok := loc.Locate("lefthook.yml")
 	if !ok || m.Code != "code.cli" {
 		t.Fatalf("lefthook.yml owner = %+v, %v", m, ok)
+	}
+}
+
+// v2Fixture is a minimal valid graph: workflow test step runs code c owned by
+// module m through business b. Negative cases overwrite individual files.
+func v2Fixture() fstest.MapFS {
+	return fstest.MapFS{
+		"events.json":     {Data: []byte(`{"verify":"flow"}`)},
+		"nodes/flow.json": def("workflow", "verify", `"start":"test","steps":{"test":{"business":"b","code":"c","pass":"passed","fail":"blocked"}}`),
+		"nodes/b.json":    def("business", "b", `"refs":["m"]`),
+		"nodes/m.json":    def("module", "m", `"refs":["c"]`),
+		"nodes/c.json":    def("code", "c", `"paths":["src/"],"command":["true"]`),
+	}
+}
+
+func setStepCode(f fstest.MapFS, code string) {
+	f["nodes/flow.json"] = def("workflow", "verify",
+		`"start":"test","steps":{"test":{"business":"b","code":"`+code+`","pass":"passed","fail":"blocked"}}`)
+}
+
+func rawCodeNode(extra string) string {
+	return `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"docs":[],"tests":[]` + extra + `}`
+}
+
+func TestCodeRequiresDocsAndTestsKeys(t *testing.T) {
+	base := `{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"command":["true"]`
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"missing docs", base + `,"tests":[]}`, "requires docs and tests"},
+		{"missing tests", base + `,"docs":[]}`, "requires docs and tests"},
+		{"explicit empty arrays", base + `,"docs":[],"tests":[]}`, ""},
+		{"explicit bindings", base + `,"docs":["README.md"],"tests":["x_test.go"]}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := Store{FS: fstest.MapFS{"nodes/c.json": {Data: []byte(tc.body)}}}
+			_, err := s.Node("c")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid node, got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q error, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestModuleMayOwnManyCodes(t *testing.T) {
+	f := v2Fixture()
+	f["nodes/m.json"] = def("module", "m", `"refs":["c","c2"]`)
+	f["nodes/c2.json"] = def("code", "c2", `"paths":["b/"],"command":["true"]`)
+	idx, err := (Store{FS: f}).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc := mustLocator(t, idx)
+	for p, code := range map[string]string{"src/x.go": "c", "b/x.go": "c2"} {
+		m, ok := loc.Locate(p)
+		if !ok || m.Code != code || m.Module != "m" {
+			t.Fatalf("%s: %+v ok=%v", p, m, ok)
+		}
+	}
+
+	// A code without any owning module is rejected by Build.
+	orphan := v2Fixture()
+	orphan["nodes/c2.json"] = def("code", "c2", `"paths":["b/"],"command":["true"]`)
+	if _, err := (Store{FS: orphan}).Build(); err == nil || !strings.Contains(err.Error(), "no owning module") {
+		t.Fatalf("want no owning module error, got %v", err)
+	}
+}
+
+func TestWorkflowStepRequiresOwnedCodeAndCommand(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		if _, err := (Store{FS: v2Fixture()}).Build(); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	// Step code owned by another module is rejected.
+	wrongOwner := v2Fixture()
+	wrongOwner["nodes/m2.json"] = def("module", "m2", `"refs":["c2"]`)
+	wrongOwner["nodes/c2.json"] = def("code", "c2", `"paths":["b/"],"command":["true"]`)
+	setStepCode(wrongOwner, "c2")
+	if _, err := (Store{FS: wrongOwner}).Build(); err == nil || !strings.Contains(err.Error(), "not owned") {
+		t.Fatalf("want not-owned error, got %v", err)
+	}
+
+	// Referenced code without a command is rejected.
+	noCommand := v2Fixture()
+	noCommand["nodes/c.json"] = &fstest.MapFile{Data: []byte(
+		`{"kind":"code","summary":"s","entry":"e","verify":"v","paths":["src/"],"docs":[],"tests":[]}`)}
+	if _, err := (Store{FS: noCommand}).Build(); err == nil || !strings.Contains(err.Error(), "command") {
+		t.Fatalf("want command error, got %v", err)
+	}
+
+	// Missing code node.
+	missing := v2Fixture()
+	setStepCode(missing, "ghost")
+	if _, err := (Store{FS: missing}).Build(); err == nil || !strings.Contains(err.Error(), "expected code") {
+		t.Fatalf("want expected code error, got %v", err)
+	}
+
+	// Code id pointing at a non-code node.
+	wrongKind := v2Fixture()
+	setStepCode(wrongKind, "m")
+	if _, err := (Store{FS: wrongKind}).Build(); err == nil || !strings.Contains(err.Error(), "expected code") {
+		t.Fatalf("want expected code error, got %v", err)
+	}
+}
+
+func TestValidCommandName(t *testing.T) {
+	for _, name := range []string{"", ".", "..", "/bin/sh", `a\b`, "a b", "a\tb", "a\x00b"} {
+		if ValidCommandName(name) {
+			t.Errorf("%q must be invalid", name)
+		}
+	}
+	for _, name := range []string{"go", "true", "a.b", "npm", "node123"} {
+		if !ValidCommandName(name) {
+			t.Errorf("%q must be valid", name)
+		}
+	}
+	if ValidCommandName("scope/pkg") {
+		t.Error("slash must be invalid")
+	}
+}
+
+func TestCodeExecutionFields(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		extra string
+		want  string
+	}{
+		{"dir traversal", `,"dir":"../x"`, "dir"},
+		{"timeout zero", `,"timeout":"0s"`, "timeout"},
+		{"timeout bad", `,"timeout":"bad"`, "timeout"},
+		{"command slash", `,"command":["/bin/sh"]`, "command"},
+		{"depends self", `,"dependsOn":["c"]`, "dependsOn"},
+		{"depends duplicate", `,"dependsOn":["x","x"]`, "dependsOn"},
+		{"valid timeout", `,"timeout":"2m"`, ""},
+		{"valid dotted command", `,"command":["a.b"]`, ""},
+		{"valid dir", `,"dir":"cmd/ok"`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := Store{FS: fstest.MapFS{"nodes/c.json": {Data: []byte(rawCodeNode(tc.extra))}}}
+			_, err := s.Node("c")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("expected valid node, got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q error, got %v", tc.want, err)
+			}
+		})
+	}
+
+	// Build resolves dependency existence and kind.
+	missingDep := v2Fixture()
+	missingDep["nodes/c.json"] = &fstest.MapFile{Data: []byte(rawCodeNode(`,"dependsOn":["ghost"]`))}
+	if _, err := (Store{FS: missingDep}).Build(); err == nil || !strings.Contains(err.Error(), "dependsOn") {
+		t.Fatalf("want dependency error, got %v", err)
+	}
+	nonCodeDep := v2Fixture()
+	nonCodeDep["nodes/c.json"] = &fstest.MapFile{Data: []byte(rawCodeNode(`,"dependsOn":["m"]`))}
+	if _, err := (Store{FS: nonCodeDep}).Build(); err == nil || !strings.Contains(err.Error(), "dependsOn") {
+		t.Fatalf("want dependency kind error, got %v", err)
+	}
+}
+
+func TestLimitsV2(t *testing.T) {
+	n := codeNode()
+	n.Summary = strings.Repeat("a", maxSummary)
+	if err := n.validate(); err != nil {
+		t.Fatalf("summary at limit: %v", err)
+	}
+	n.Summary = strings.Repeat("a", maxSummary+1)
+	if err := n.validate(); err == nil || !strings.Contains(err.Error(), "summary") {
+		t.Fatalf("want summary error, got %v", err)
+	}
+
+	paths := func(count int) []string {
+		p := make([]string, count)
+		for i := range p {
+			p[i] = fmt.Sprintf("d%d/", i)
+		}
+		return p
+	}
+	n = codeNode()
+	n.Paths = paths(33)
+	if err := n.validate(); err != nil {
+		t.Fatalf("33 paths should pass: %v", err)
+	}
+	n.Paths = paths(maxItems + 1)
+	if err := n.validate(); err == nil || !strings.Contains(err.Error(), "too many entries") {
+		t.Fatalf("want entries error for %d paths, got %v", maxItems+1, err)
+	}
+}
+
+func TestConfigStrictAndValidation(t *testing.T) {
+	t.Run("missing is zero", func(t *testing.T) {
+		c, err := (Store{FS: fstest.MapFS{}}).Config()
+		if err != nil || !reflect.DeepEqual(c, Config{}) {
+			t.Fatalf("missing config: %+v %v", c, err)
+		}
+	})
+
+	write := func(body string) Store {
+		return Store{FS: fstest.MapFS{"config.json": {Data: []byte(body)}}}
+	}
+
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"unknown field", `{"allow":["npm"]}`, "unknown field"},
+		{"trailing data", `{"ignore":[]} trailing`, "trailing"},
+		{"ignore empty pattern", `{"ignore":[""]}`, "pattern"},
+		{"ignore too many", `{"ignore":[` + strings.TrimSuffix(strings.Repeat(`"d/**",`, maxItems+1), ",") + `]}`, "too many"},
+		{"site root traversal", `{"docsSiteRoot":"../x"}`, "docsSiteRoot"},
+		{"blank base ref", `{"baseRef":"   "}`, "baseRef"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := write(tc.body).Config()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q error, got %v", tc.want, err)
+			}
+		})
+	}
+
+	valid := `{"ignore":["vendor/**","dist/**"],"docsSiteRoot":"app/docs","baseRef":"origin/release"}`
+	c, err := write(valid).Config()
+	if err != nil {
+		t.Fatalf("valid config: %v", err)
+	}
+	if len(c.Ignore) != 2 || c.DocsSiteRoot != "app/docs" || c.BaseRef != "origin/release" {
+		t.Fatalf("decoded config %+v", c)
+	}
+
+	oversized := Store{FS: fstest.MapFS{"config.json": {Data: []byte(strings.Repeat(" ", maxConfigFile+1))}}}
+	if _, err := oversized.Config(); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("want size error, got %v", err)
 	}
 }

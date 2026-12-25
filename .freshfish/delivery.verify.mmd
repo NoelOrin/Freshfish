@@ -1,14 +1,14 @@
 flowchart TD
-  event["delivery.verify"] --> step5
-  step0["docs: business.docs-sync"] -->|pass| step4
+  event["delivery.verify"] --> step4
+  step0["docs: business.docs-sync"] -->|pass| step3
   step0 -->|fail| blocked
-  step1["lock: business.docs-lock"] -->|pass| step3
+  step1["refs: business.docs-refs"] -->|pass| step5
   step1 -->|fail| blocked
-  step2["refs: business.docs-refs"] -->|pass| step1
+  step2["test: business.validate-cli"] -->|pass| passed
   step2 -->|fail| blocked
-  step3["test: business.validate-cli"] -->|pass| passed
+  step3["tests: business.docs-tests"] -->|pass| step1
   step3 -->|fail| blocked
-  step4["tests: business.docs-tests"] -->|pass| step2
+  step4["validate: business.validate-graph"] -->|pass| step0
   step4 -->|fail| blocked
-  step5["validate: business.validate-graph"] -->|pass| step0
+  step5["verify: business.docs-lock"] -->|pass| step2
   step5 -->|fail| blocked
