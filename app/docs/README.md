@@ -19,6 +19,8 @@ pnpm build     # 静态构建，产物在 .vitepress/dist
 pnpm preview   # 预览构建产物
 ```
 
+`base: '/Freshfish/'`（见 `.vitepress/config.mts`）对应 GitHub Pages 项目站路径，本地 dev/preview 也带该前缀；不要改成 `/`，否则线上 CSS/JS 会 404。
+
 ## 版本同步
 
 推送正式版 `vX.Y.Z` 标签时，CI 会重新构建本站并部署到 `gh-pages`，使文档与版本一起更新；RC 标签（`vX.Y.Z-rc.N`）不部署本站，也可在 GitHub Actions 中手动触发。部署并发组按 `github.ref_name` 隔离，feature 推送不会取消进行中的 release 部署（见 `.github/workflows/docs.yml`）。
