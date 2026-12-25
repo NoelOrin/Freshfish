@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
 
 export default defineConfig({
+  base: '/Freshfish/',
   title: 'Freshfish',
   description: '仓库治理门控 CLI：定位归属、提醒复核文档、判定交付门禁。',
   lang: 'zh-CN',
